@@ -2,18 +2,20 @@
 
 Part A covers threats T1, T2, T4 and T9 (login). The Foundation and Part B code
 already provides the interfaces below, so Part A plugs in and does not need to change
-other modules. *Status: Phase 5 (password reset). Updated at the end of every phase.*
+other modules. *Status: final (Phase 7, documentation). Foundation and Part B are complete; 349 tests pass.*
 
 ## How to run
+
+Follow the [README](README.md), sections 3 to 9 (one source of truth). Short version:
 
 ```powershell
 py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 python scripts/gen_keys.py --enable-dev-login   # creates .env once, never prints keys
-flask init-db
-flask seed-demo                                  # passwords -> instance/demo_credentials.txt
-python run.py                                    # https://127.0.0.1:5000
+flask --app app init-db
+flask --app app seed-demo                        # passwords -> instance/demo_credentials.txt
+python run.py                                    # https://127.0.0.1:5000  (never `flask run`)
 pytest -q
 ```
 
@@ -53,6 +55,19 @@ pytest -q
 - After a reset, `revoke_all_sessions()` has bumped `token_version` and revoked refresh tokens: your token check must reject old tokens.
 - The `/reset/<token>` page is a Continue button on purpose (SameSite=Strict, DEC-31). Do not turn it back into a redirect and do not relax the cookie.
 - Add a "sign in" link on `/reset/done` when the login page exists.
+
+## Part A checklist (suggested order)
+
+1. Read `README.md`, `docs/DECISIONS.md` (LIM-01, LIM-04, LIM-12, LIM-16) and this file. Run `pytest -q` first: it must be green before you start.
+2. Branch `feat/login` (then `feat/mfa`, `feat/tokens`): small commits, same rules as Part B (CLAUDE.md sections 6 and 7).
+3. **Login page** (`@public`): same generic message for unknown email, wrong password and locked user; use `verify(dummy_hash(), pw)` for unknown emails; refuse `is_locked`; rehash when `needs_rehash`.
+4. **Throttling** with `limiter`: per IP and per account, growing delays (T1, T9). Audit `login.failure` and 429s.
+5. **TOTP**: implement `verify_user_mfa(user, code)`; enrolment page; set `mfa_enabled`; force admins to enrol; the reset flow already calls it.
+6. **RS256 access tokens + rotating refresh tokens**: replace `load_current_user()`; fixed algorithm; check `exp`, `iss`, `aud`, `token_version`; store only SHA-256 of refresh tokens; revoke the family on reuse.
+7. **Delete the dev login** (list below), then update `tests/test_authz.py::test_public_endpoints_are_exactly_the_expected_list` and `tests/test_part_a_interfaces.py`.
+8. Add ASVS rows to `docs/ASVS_MAPPING.md` (only with a real function and a passing test), new DEC/LIM rows, defects to `docs/DEFECTS.md`.
+9. Before each PR: `pytest -q`, `bandit -r app -ll`, `pip-audit -r requirements.txt`. Pin any new package AND its dependencies (`tests/test_requirements.py`).
+10. Q4 (Bandit, ZAP, abuse cases) runs against the finished app with `ENABLE_DEV_LOGIN=0`.
 
 ## Must delete when Part A lands
 
