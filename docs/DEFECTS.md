@@ -15,3 +15,6 @@ Every real finding from tests, Bandit, pip-audit, ZAP or manual checks goes here
 | 2026-12-12 | 1 Foundation | `pytest -q` | 91 passed |
 | 2026-12-12 | 1 Foundation | `bandit -r app run.py scripts` (all severities) | No issues identified (1,104 LOC scanned) |
 | 2026-12-12 | 1 Foundation | `pip-audit -r requirements.txt` | No known vulnerabilities found |
+| 2026-12-13 | 2 Audit log | `pytest -q` | 114 passed |
+| 2026-12-13 | 2 Audit log | `bandit -r app run.py scripts -ll` | No medium/high issues |
+| 2026-12-13 | 2 Audit log | `pip-audit -r requirements.txt` | No known vulnerabilities found |

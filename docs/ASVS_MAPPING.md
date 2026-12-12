@@ -32,20 +32,20 @@ Threat IDs (T1-T10) come from the group report, Table 2.3.
 | v5.0.0-13.4.2 | L2 | Debug modes disabled | `app/__init__.py:create_app`, `run.py` (`debug=False`, `use_debugger=False`) | `tests/test_config.py::test_debug_can_never_be_switched_on` | T7 | 1 |
 | v5.0.0-14.3.2 | L2 | `Cache-Control: no-store` for sensitive data | `app/security/headers.py:apply_security_headers` | `tests/test_headers.py::test_security_headers_on_pages_and_error_pages` | T7 | 1 |
 | v5.0.0-16.2.2 | L2 | Log timestamps in UTC | `app/logging_setup.py:_make_formatter` | `tests/test_logging.py::test_written_log_line_is_sanitized_and_utc` | T6 | 1 |
-| v5.0.0-16.3.2 | L2 | Failed authorisation attempts are logged | `app/security/authz.py:_deny` (app log now; audit log in Phase 2) | `tests/test_authz.py::test_denials_are_logged` | T6, T10 | 1 |
-| v5.0.0-16.4.1 | L2 | Logging encodes data to stop log injection | `app/logging_setup.py:sanitize_log_text` | `tests/test_logging.py::test_crlf_injection_cannot_forge_a_new_line` | T6 | 1 |
+| v5.0.0-16.3.2 | L2 | Failed authorisation attempts are logged | `app/security/authz.py:_deny` (app log + audit log, event `access.denied`) | `tests/test_authz.py::test_denials_are_logged`, `tests/test_audit.py::test_401_and_403_denials_are_audited_with_actor` | T6, T10 | 1, 2 |
+| v5.0.0-16.4.1 | L2 | Logging encodes data to stop log injection | `app/logging_setup.py:sanitize_log_text`; `app/security/audit.py:sanitize_field` (audit rows) | `tests/test_logging.py::test_crlf_injection_cannot_forge_a_new_line`, `tests/test_audit.py::test_crlf_and_control_characters_are_neutralised` | T6 | 1, 2 |
 | v5.0.0-16.5.1 | L2 | Generic error message; no stack traces, queries or secrets | `app/errors.py` | `tests/test_errors.py` (all) | T7 | 1 |
 | v5.0.0-16.5.3 | L2 | Fails securely on exceptions (no fail-open) | `app/errors.py:handle_unexpected_error` (rollback); `app/security/mfa.py` (stub raises) | `tests/test_errors.py::test_500_is_generic_and_full_detail_is_logged_under_same_reference`, `tests/test_part_a_interfaces.py::test_mfa_stub_fails_closed` | T3, T7 | 1 |
 | v5.0.0-16.5.4 | L3 | A last-resort handler catches all unhandled exceptions | `app/errors.py:init_error_handlers` (`Exception` handler) | `tests/test_errors.py::test_500_is_generic_and_full_detail_is_logged_under_same_reference` | T7 | 1 |
+| v5.0.0-16.2.1 | L2 | Each log entry has when / where / who / what | `app/security/audit.py:audit_log` (UTC time, IP, request ID, actor, action, target) | `tests/test_audit.py::test_row_records_who_what_when_where`, `::test_request_ip_and_id_are_recorded` | T6 | 2 |
+| v5.0.0-16.2.5 | L2 | Credentials and secrets are never logged | `app/security/audit.py:_clean_details` (secret-named keys redacted), log filter for `/reset/<token>` | `tests/test_audit.py::test_secret_looking_detail_keys_are_redacted`, `::test_no_password_text_reaches_the_audit_table` | T6, T8 | 2 |
+| v5.0.0-16.3.3 | L2 | Security events and bypass attempts are logged | `app/security/authz.py:_deny`, `app/blueprints/dev/routes.py` (dev login/logout/refused) | `tests/test_audit.py::test_unmarked_endpoint_denial_is_audited`, `::test_dev_login_success_and_logout_are_audited` | T6, T10 | 2 |
+| v5.0.0-16.4.2 | L2 | Logs cannot be modified | SQLite append-only triggers (`app/models.py`) + SHA-256 hash chain, `flask verify-audit` (`app/cli.py`). *Partly:* "protected from unauthorized access" arrives with the admin audit page (`audit:read`, Phase 4) | `tests/test_audit.py::test_update_is_refused_by_trigger`, `::test_delete_is_refused_by_trigger`, `::test_modified_row_is_detected_and_named`, `::test_deleted_middle_row_is_detected` | T6 | 2 |
 
 ## Planned (later phases)
 
 | ASVS ID | Requirement (paraphrase) | Phase |
 |---|---|---|
-| v5.0.0-16.4.2 | Logs cannot be modified (append-only triggers + hash chain) | 2 |
-| v5.0.0-16.2.1 | Each log entry has who / what / when / where | 2 |
-| v5.0.0-16.2.5 | Sensitive data never logged | 2 |
-| v5.0.0-16.3.3 | Security events and bypass attempts logged | 2 |
 | v5.0.0-2.2.1 | Allow-list input validation | 3 |
 | v5.0.0-15.3.3 | Mass-assignment protection | 3 |
 | v5.0.0-6.2.1 / 6.2.9 | Minimum length (15) / at least 64 allowed | 3 |
