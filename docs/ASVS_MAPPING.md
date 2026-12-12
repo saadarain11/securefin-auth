@@ -63,6 +63,9 @@ Threat IDs (T1-T10) come from the group report, Table 2.3.
 | v5.0.0-8.2.2 | L1 | Data-specific access only for users with explicit permission to that item (IDOR/BOLA) | `app/blueprints/account/routes.py:view_account` (ownership check, same 403 for unknown ids) | `tests/test_account.py::test_idor_customer_cannot_read_another_customer`, `::test_unknown_id_looks_the_same_as_forbidden_id`, `::test_support_cannot_read_staff_accounts` | T10 | 4 |
 | v5.0.0-7.4.2 | L1 | All sessions end when an account is disabled | `app/blueprints/admin/routes.py:_set_locked` (calls `revoke_all_sessions`) | `tests/test_admin.py::test_lock_revokes_sessions_and_is_audited` | T10 | 4 |
 | v5.0.0-8.2.1 | L1 | Admin functions need explicit permission; roles/duties separated (admin cannot change own role or lock self; role from DB allow-list) | `app/blueprints/admin/routes.py` (`@require_permission` on every route, `_refuse_self`, `RoleForm`) | `tests/test_admin.py::test_forced_browsing_to_admin_urls_is_403`, `::test_admin_cannot_change_own_role`, `::test_role_value_outside_allow_list_is_rejected`, `tests/test_authz.py::test_public_endpoints_are_exactly_the_expected_list` | T10 | 4 |
+| v5.0.0-8.2.1 | L1 | The admin role cannot be granted through the web; only the `flask create-admin` CLI can (DEF-004) | `app/blueprints/admin/routes.py:change_role` (`WEB_ASSIGNABLE_ROLES`) | `tests/test_admin.py::test_admin_role_cannot_be_granted_through_the_web`, `::test_role_dropdown_never_offers_admin` | T10 | 6 |
+| v5.0.0-13.4.2 | L2 | Debug mode cannot be switched on from outside the app: `flask run` (with `--debug`/`--debugger`) is refused (DEF-005) | `app/__init__.py:_refuse_flask_run` | `tests/test_flask_run_refused.py::test_flask_run_is_refused` | T7 | 6 |
+| v5.0.0-6.3.8 | L3 | Forgot-password does the same DB count work for unknown, known, locked and capped accounts (DEF-007) | `app/blueprints/reset/routes.py:request_reset` | `tests/test_password_reset.py::test_every_request_path_runs_the_count_query_exactly_once` | T7 | 6 |
 
 ## Not met / partly met (see docs/DECISIONS.md)
 
@@ -73,4 +76,5 @@ Threat IDs (T1-T10) come from the group report, Table 2.3.
 | v5.0.0-16.4.3 | Logs not shipped to a separate system | LIM-02 |
 | v5.0.0-7.4.1 | Dev-login session is a client-side cookie (token_version check only) | LIM-12 |
 | v5.0.0-6.2.12 | Breached-password check only when `HIBP_CHECK=1` (code and tests exist) | LIM-13, DEC-17 |
+| v5.0.0-15.1.2 | Every runtime dependency is pinned (an inventory), but there is no formal SBOM or repository policy | DEC-36 |
 | v5.0.0-14.2.1 | Reset token is in the e-mailed URL (mitigated by DEC-12) | DEC-12 |
