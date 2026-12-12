@@ -6,10 +6,30 @@ import os
 from pathlib import Path
 from typing import Mapping
 
+import click
 from dotenv import load_dotenv
 from flask import Flask
 
-from app.config import flask_config, load_settings
+from app.config import ConfigError, flask_config, load_settings
+
+
+def _refuse_flask_run() -> None:
+    """Fail closed if the app is being loaded by the ``flask run`` command (DEF-005).
+
+    ``flask run --debug`` / ``--debugger`` wraps the app in the Werkzeug debugger
+    (remote code execution) from OUTSIDE the app, so ``DEBUG=False`` cannot stop it.
+    ``flask run`` also serves plain HTTP and accepts ``--host 0.0.0.0``. The only
+    supported way to serve the app is ``python run.py`` (HTTPS, 127.0.0.1, no
+    debugger). Other CLI commands (init-db, create-admin, ...) are not affected.
+    """
+    ctx = click.get_current_context(silent=True)
+    while ctx is not None:
+        if ctx.command is not None and ctx.command.name == "run":
+            raise ConfigError(
+                "'flask run' is disabled (it can enable the Werkzeug debugger and "
+                "serves plain HTTP). Start the app with: python run.py"
+            )
+        ctx = ctx.parent
 
 
 def create_app(
@@ -23,6 +43,7 @@ def create_app(
     overrides: extra Flask config (tests use this, e.g. to turn off rate limits).
     Raises ``app.config.ConfigError`` if any setting is unsafe (fail closed).
     """
+    _refuse_flask_run()
     if environ is None:
         load_dotenv()  # never overrides variables that are already set
         environ = os.environ
