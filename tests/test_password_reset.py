@@ -135,8 +135,14 @@ def test_token_is_256_bit_and_only_its_hash_is_stored(app, client, alice):
 def test_new_request_invalidates_the_older_token(app, client, alice):
     request_reset(client)
     request_reset(client)
-    old, new = tokens_in_outbox(app)
+    first, second = tokens_in_outbox(app)  # file names within one second are unordered
     with app.app_context():
+        rows = db.session.execute(
+            db.select(PasswordResetToken).order_by(PasswordResetToken.id)
+        ).scalars().all()
+        older, newer = rows
+        by_hash = {reset_tokens.hash_token(t): t for t in (first, second)}
+        old, new = by_hash[older.token_hash], by_hash[newer.token_hash]
         assert reset_tokens.lookup_valid(old) is None
         assert reset_tokens.lookup_valid(new) is not None
     open_link(client, old)
