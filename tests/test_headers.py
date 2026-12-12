@@ -57,3 +57,19 @@ def test_session_cookie_flags(dev_app):
     for flag in ("Secure", "HttpOnly", "SameSite=Strict", "Path=/"):
         assert flag in cookie
     assert "Domain=" not in cookie  # required by the __Host- prefix
+
+
+# --- Host header allow-list (DEF-009) ------------------------------------------------
+
+@pytest.mark.parametrize("host", ["127.0.0.1:5000", "localhost", "localhost:5000"])
+def test_our_own_host_names_are_served(client, host):
+    assert client.get("/", headers={"Host": host}).status_code == 200
+
+
+@pytest.mark.parametrize("host", ["evil.example", "127.0.0.1.evil.example", "securefin.test"])
+def test_forged_host_header_gets_the_generic_400_page(client, host):
+    response = client.get("/register", headers={"Host": host})
+    assert response.status_code == 400
+    body = response.get_data(as_text=True)
+    assert "Bad request" in body and "Werkzeug" not in body and "Traceback" not in body
+    assert response.headers.get("Content-Security-Policy") == EXPECTED["Content-Security-Policy"]
