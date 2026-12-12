@@ -7,9 +7,10 @@ Design points a reviewer should look for:
 - **No user enumeration (T7):** the request page gives the SAME redirect and page for a
   known, unknown or rate-capped account, and does the same work (token, hash, count).
 - **Anti-automation (T9):** 5 requests per IP per hour, plus 3 tokens per account per hour.
-- **Token out of the URL (DEC-12):** the link is opened once, the token is stored in the
-  signed session and the browser is redirected, so it never stays in the address bar,
-  history or a Referer header.
+- **Token out of the URL (DEC-12, DEC-31):** the link opens a "Continue" page, the button
+  POSTs the token from our own site (so the SameSite=Strict cookie is sent), the token is
+  stored in the signed session and the browser is redirected to /reset/confirm, so it
+  never stays in the address bar for the next page, history or a Referer header.
 - **Fail closed MFA:** a user with ``mfa_enabled`` cannot reset until real MFA exists.
 - Nothing here ever logs or audits the token, the password or the e-mail address.
 """
@@ -18,7 +19,7 @@ from __future__ import annotations
 
 import logging
 
-from flask import Blueprint, current_app, g, redirect, render_template, session, url_for
+from flask import Blueprint, current_app, g, redirect, render_template, request, session, url_for
 from flask_wtf import FlaskForm
 from wtforms import PasswordField, StringField
 from wtforms.validators import DataRequired, EqualTo, Length, ValidationError
@@ -122,13 +123,30 @@ def requested():
 @limiter.limit("20 per hour")
 @public
 def token_entry(token: str):
-    """Move the token from the URL into the session, then redirect (DEC-12).
+    """Interstitial page for the e-mailed link (DEC-12, DEC-31).
 
-    The token is NOT checked here, so this page cannot be used to learn whether a
-    token is valid. A wrongly shaped value is simply not stored.
+    The link is a cross-site navigation, and the browser does not send our
+    SameSite=Strict session cookie on it (or on a redirect that follows it). So this page
+    only shows a "Continue" button. The button POSTs the token from OUR site to
+    ``/reset/start``, where the cookie IS sent. The token is not checked here, so the
+    page is not an oracle for valid tokens.
     """
+    return render_template("reset/start.html", form=StartForm(), token=token)
+
+
+class StartForm(FlaskForm):
+    """Carries only the token (hidden). CSRF-protected like every other form."""
+
+
+@bp.post("/reset/start")
+@limiter.limit("20 per hour")
+@public
+def start():
+    """Move the token from the request body into the session, then redirect."""
+    form = StartForm()
     session.pop(SESSION_KEY, None)
-    if reset_tokens.looks_like_token(token):
+    token = request.form.get("token", "")
+    if form.validate() and reset_tokens.looks_like_token(token):
         session[SESSION_KEY] = token
     g.referrer_policy_no_referrer = True  # the next request carries no Referer
     return redirect(url_for("reset.confirm"), code=303)

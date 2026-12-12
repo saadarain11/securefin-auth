@@ -39,7 +39,11 @@ def tokens_in_outbox(app) -> list[str]:
 
 
 def open_link(client, token):
-    return client.get(f"/reset/{token}")
+    """Like a browser: open the e-mailed link, then press Continue (POST /reset/start)."""
+    page = client.get(f"/reset/{token}")
+    match = re.search(r'name="csrf_token"[^>]*value="([^"]+)"', page.get_data(as_text=True))
+    return client.post("/reset/start", data={"csrf_token": match.group(1), "token": token},
+                       headers={"Referer": f"{BASE_URL}/reset/{token}"})
 
 
 def confirm(client, password=NEW_PASSWORD, confirm_pw=None, **extra):
@@ -161,7 +165,14 @@ def test_per_ip_limit_returns_429_on_the_sixth_request(make_app):
 # --- link: token leaves the URL (DEC-12) ----------------------------------------
 
 
-def test_link_redirects_without_the_token_and_with_no_referrer(app, client, alice):
+def test_link_shows_a_continue_page_and_does_not_validate_the_token(app, client, alice):
+    page = client.get("/reset/" + "A" * 43)  # unknown token: same page as a real one
+    html = page.get_data(as_text=True)
+    assert page.status_code == 200 and "Continue" in html and 'name="csrf_token"' in html
+    assert page.headers["Cache-Control"] == "no-store"
+
+
+def test_start_moves_the_token_into_the_session_and_redirects(app, client, alice):
     request_reset(client)
     (token,) = tokens_in_outbox(app)
     response = open_link(client, token)
@@ -169,10 +180,19 @@ def test_link_redirects_without_the_token_and_with_no_referrer(app, client, alic
     assert response.headers["Location"].endswith("/reset/confirm")
     assert token not in response.headers["Location"]
     assert response.headers["Referrer-Policy"] == "no-referrer"
-    assert response.headers["Cache-Control"] == "no-store"
     page = client.get("/reset/confirm")
     assert page.status_code == 200 and "new-password" in page.get_data(as_text=True)
     assert page.headers["Referrer-Policy"] == "same-origin"  # form POST keeps working
+
+
+def test_start_needs_csrf_and_a_well_formed_token(app, client, alice):
+    request_reset(client)
+    (token,) = tokens_in_outbox(app)
+    assert client.post("/reset/start", data={"token": token}).status_code == 400
+    csrf = get_csrf(client, "/reset/request")
+    client.post("/reset/start", data={"csrf_token": csrf, "token": "short"},
+                headers={"Referer": f"{BASE_URL}/reset/x"})
+    assert client.get("/reset/confirm").status_code == 400
 
 
 def test_confirm_without_a_token_is_a_generic_invalid_page(client):
@@ -265,7 +285,7 @@ def test_tampered_token_is_refused(app, client, alice, mutate):
     request_reset(client)
     (token,) = tokens_in_outbox(app)
     other = app.test_client()
-    other.get(f"/reset/{mutate(token)}")
+    open_link(other, mutate(token))
     assert other.get("/reset/confirm").status_code == 400
     assert confirm(other).status_code == 400
     assert verify(user_row(app, alice)[0], OLD_PASSWORD)
@@ -370,7 +390,7 @@ def test_token_never_reaches_logs_audit_or_the_mail_log_line(app, client, alice)
     request_reset(client)
     (token,) = tokens_in_outbox(app)
     open_link(client, token)
-    client.get(f"/reset/{token}")  # also via a path that could end up in an access log
+    client.get(f"/reset/{token}")  # the link page itself (path contains the token)
     confirm(client)
     app.logger.info("GET /reset/%s 303", token)  # what the access log would print
     for handler in app.logger.handlers:
