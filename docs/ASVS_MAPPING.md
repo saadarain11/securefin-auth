@@ -32,14 +32,14 @@ Threat IDs (T1-T10) come from the group report, Table 2.3.
 | v5.0.0-13.4.2 | L2 | Debug modes disabled | `app/__init__.py:create_app`, `run.py` (`debug=False`, `use_debugger=False`) | `tests/test_config.py::test_debug_can_never_be_switched_on` | T7 | 1 |
 | v5.0.0-14.3.2 | L2 | `Cache-Control: no-store` for sensitive data | `app/security/headers.py:apply_security_headers` | `tests/test_headers.py::test_security_headers_on_pages_and_error_pages` | T7 | 1 |
 | v5.0.0-16.2.2 | L2 | Log timestamps in UTC | `app/logging_setup.py:_make_formatter` | `tests/test_logging.py::test_written_log_line_is_sanitized_and_utc` | T6 | 1 |
-| v5.0.0-16.3.2 | L2 | Failed authorisation attempts are logged | `app/security/authz.py:_deny` (app log + audit log, event `access.denied`) | `tests/test_authz.py::test_denials_are_logged`, `tests/test_audit.py::test_401_and_403_denials_are_audited_with_actor` | T6, T10 | 1, 2 |
+| v5.0.0-16.3.2 | L2 | Failed authorisation attempts are logged | `app/security/authz.py:deny` (app log + audit log, event `access.denied`) | `tests/test_authz.py::test_denials_are_logged`, `tests/test_audit.py::test_401_and_403_denials_are_audited_with_actor` | T6, T10 | 1, 2 |
 | v5.0.0-16.4.1 | L2 | Logging encodes data to stop log injection | `app/logging_setup.py:sanitize_log_text`; `app/security/audit.py:sanitize_field` (audit rows) | `tests/test_logging.py::test_crlf_injection_cannot_forge_a_new_line`, `tests/test_audit.py::test_crlf_and_control_characters_are_neutralised` | T6 | 1, 2 |
 | v5.0.0-16.5.1 | L2 | Generic error message; no stack traces, queries or secrets | `app/errors.py` | `tests/test_errors.py` (all) | T7 | 1 |
 | v5.0.0-16.5.3 | L2 | Fails securely on exceptions (no fail-open) | `app/errors.py:handle_unexpected_error` (rollback); `app/security/mfa.py` (stub raises) | `tests/test_errors.py::test_500_is_generic_and_full_detail_is_logged_under_same_reference`, `tests/test_part_a_interfaces.py::test_mfa_stub_fails_closed` | T3, T7 | 1 |
 | v5.0.0-16.5.4 | L3 | A last-resort handler catches all unhandled exceptions | `app/errors.py:init_error_handlers` (`Exception` handler) | `tests/test_errors.py::test_500_is_generic_and_full_detail_is_logged_under_same_reference` | T7 | 1 |
 | v5.0.0-16.2.1 | L2 | Each log entry has when / where / who / what | `app/security/audit.py:audit_log` (UTC time, IP, request ID, actor, action, target) | `tests/test_audit.py::test_row_records_who_what_when_where`, `::test_request_ip_and_id_are_recorded` | T6 | 2 |
 | v5.0.0-16.2.5 | L2 | Credentials and secrets are never logged | `app/security/audit.py:_clean_details` (secret-named keys redacted), log filter for `/reset/<token>` | `tests/test_audit.py::test_secret_looking_detail_keys_are_redacted`, `::test_no_password_text_reaches_the_audit_table` | T6, T8 | 2 |
-| v5.0.0-16.3.3 | L2 | Security events and bypass attempts are logged | `app/security/authz.py:_deny`, `app/blueprints/dev/routes.py` (dev login/logout/refused); `app/blueprints/register/routes.py:_audit` (`register` events); `app/errors.py:_audit_security_event` (`rate_limit.exceeded`, `csrf.failed`) | `tests/test_audit.py::test_unmarked_endpoint_denial_is_audited`, `::test_dev_login_success_and_logout_are_audited` | T6, T9, T10 | 2, 3 |
+| v5.0.0-16.3.3 | L2 | Security events and bypass attempts are logged | `app/security/authz.py:deny`, `app/blueprints/dev/routes.py` (dev login/logout/refused); `app/blueprints/register/routes.py:_audit` (`register` events); `app/errors.py:_audit_security_event` (`rate_limit.exceeded`, `csrf.failed`) | `tests/test_audit.py::test_unmarked_endpoint_denial_is_audited`, `::test_dev_login_success_and_logout_are_audited` | T6, T9, T10 | 2, 3 |
 | v5.0.0-16.4.2 | L2 | Logs cannot be modified | SQLite append-only triggers (`app/models.py`) + SHA-256 hash chain, `flask verify-audit` (`app/cli.py`). *Partly:* "protected from unauthorized access" arrives with the admin audit page (`audit:read`, Phase 4) | `tests/test_audit.py::test_update_is_refused_by_trigger`, `::test_delete_is_refused_by_trigger`, `::test_modified_row_is_detected_and_named`, `::test_deleted_middle_row_is_detected` | T6 | 2 |
 | v5.0.0-2.1.1 | L1 | Input validation rules are documented | `app/security/validators.py` (rule table in the module docstring), DEC-17, DEC-22 | `tests/test_validators.py` | T5 | 3 |
 | v5.0.0-2.2.1 | L1 | Input validated against an allow-list of patterns and ranges | `app/security/validators.py`, `app/blueprints/register/routes.py:RegistrationForm` | `tests/test_registration.py::test_allow_list_rejects_bad_fields`, `tests/test_validators.py` | T5 | 3 |
@@ -59,13 +59,14 @@ Threat IDs (T1-T10) come from the group report, Table 2.3.
 |---|---|---|
 | v5.0.0-6.3.8 | No user enumeration: the reset page (registration part is met) | 5 |
 | v5.0.0-2.4.1 | Anti-automation on the reset page (registration part is met) | 5 |
-| v5.0.0-8.2.2 | Data-level access / IDOR | 4 |
-| v5.0.0-7.4.2 | Sessions ended when an account is disabled | 4 |
 | v5.0.0-11.5.1 | CSPRNG with at least 128 bits for reset tokens | 5 |
 | v5.0.0-6.4.3 | Reset does not bypass MFA | 5 |
 | v5.0.0-6.3.7 | User notified after a credential reset | 5 |
 | v5.0.0-7.4.3 | Sessions ended after a password reset | 5 |
 | v5.0.0-6.4.2 | No secret questions or password hints | 5 |
+| v5.0.0-8.2.2 | L1 | Data-specific access only for users with explicit permission to that item (IDOR/BOLA) | `app/blueprints/account/routes.py:view_account` (ownership check, same 403 for unknown ids) | `tests/test_account.py::test_idor_customer_cannot_read_another_customer`, `::test_unknown_id_looks_the_same_as_forbidden_id`, `::test_support_cannot_read_staff_accounts` | T10 | 4 |
+| v5.0.0-7.4.2 | L1 | All sessions end when an account is disabled | `app/blueprints/admin/routes.py:_set_locked` (calls `revoke_all_sessions`) | `tests/test_admin.py::test_lock_revokes_sessions_and_is_audited` | T10 | 4 |
+| v5.0.0-8.2.1 | L1 | Admin functions need explicit permission; roles/duties separated (admin cannot change own role or lock self; role from DB allow-list) | `app/blueprints/admin/routes.py` (`@require_permission` on every route, `_refuse_self`, `RoleForm`) | `tests/test_admin.py::test_forced_browsing_to_admin_urls_is_403`, `::test_admin_cannot_change_own_role`, `::test_role_value_outside_allow_list_is_rejected`, `tests/test_authz.py::test_public_endpoints_are_exactly_the_expected_list` | T10 | 4 |
 
 ## Not met / partly met (see docs/DECISIONS.md)
 
