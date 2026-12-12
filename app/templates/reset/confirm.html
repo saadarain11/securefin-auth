@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Choose a new password{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Choose a new password</h1>
+  <form method="post" action="{{ url_for('reset.confirm') }}" novalidate>
+    {{ form.hidden_tag() }}
+    {% for field in [form.new_password, form.confirm_password] %}
+      {{ field.label }}
+      {{ field() }}
+      {% for error in field.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+    {% endfor %}
+    {% if needs_mfa %}
+      {{ form.mfa_code.label }}
+      {{ form.mfa_code() }}
+      {% for error in form.mfa_code.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+    {% endif %}
+    <p class="muted">At least 15 characters. A short sentence is fine; spaces are allowed.</p>
+    <button type="submit">Change password</button>
+  </form>
+</section>
+{% endblock %}

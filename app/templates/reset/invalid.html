@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Link not valid{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>This reset link cannot be used</h1>
+  <p>The link is invalid, has expired or was already used.</p>
+  <p><a href="{{ url_for('reset.request_reset') }}">Request a new reset link</a></p>
+</section>
+{% endblock %}

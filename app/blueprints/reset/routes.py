@@ -116,3 +116,117 @@ def request_reset():
 @public
 def requested():
     return render_template("reset/requested.html", message=GENERIC_RESULT)
+
+
+@bp.get("/reset/<token>")
+@limiter.limit("20 per hour")
+@public
+def token_entry(token: str):
+    """Move the token from the URL into the session, then redirect (DEC-12).
+
+    The token is NOT checked here, so this page cannot be used to learn whether a
+    token is valid. A wrongly shaped value is simply not stored.
+    """
+    session.pop(SESSION_KEY, None)
+    if reset_tokens.looks_like_token(token):
+        session[SESSION_KEY] = token
+    g.referrer_policy_no_referrer = True  # the next request carries no Referer
+    return redirect(url_for("reset.confirm"), code=303)
+
+
+class ConfirmForm(FlaskForm):
+    new_password = PasswordField(
+        "New password", validators=[DataRequired(), Length(max=MAX_LENGTH)],
+        render_kw={"autocomplete": "new-password"},
+    )
+    confirm_password = PasswordField(
+        "Confirm new password",
+        validators=[DataRequired(), Length(max=MAX_LENGTH),
+                    EqualTo("new_password", message="The two passwords do not match.")],
+        render_kw={"autocomplete": "new-password"},
+    )
+    mfa_code = StringField(
+        "Authentication code", validators=[Length(max=16)],
+        render_kw={"autocomplete": "one-time-code", "inputmode": "numeric", "maxlength": 16},
+    )
+
+
+def _invalid_link():
+    session.pop(SESSION_KEY, None)
+    return render_template("reset/invalid.html"), 400
+
+
+def _mfa_ok(user: User, code: str) -> bool:
+    """Fail closed: any problem, including 'not implemented yet', counts as a failure."""
+    try:
+        return bool(verify_user_mfa(user, code))
+    except NotImplementedError:
+        log.warning("reset_mfa_unavailable: MFA is not implemented yet, reset refused")
+        return False
+    except Exception:  # noqa: BLE001 - never let an MFA fault open the door
+        log.error("reset_mfa_error: treated as failure")
+        return False
+
+
+@bp.route("/reset/confirm", methods=["GET", "POST"])
+@limiter.limit("10 per hour", methods=["POST"])
+@public
+def confirm():
+    row = reset_tokens.lookup_valid(session.get(SESSION_KEY))
+    user = db.session.get(User, row.user_id) if row else None
+    if row is None or user is None or user.is_locked:
+        if request_has_session_token():
+            _audit("password_reset.confirm", "invalid_token")
+        return _invalid_link()
+
+    form = ConfirmForm()
+    needs_mfa = bool(user.mfa_enabled)
+    if not form.is_submitted():
+        return render_template("reset/confirm.html", form=form, needs_mfa=needs_mfa)
+
+    if form.validate():
+        problems = validate_password(
+            form.new_password.data, user.email, check_hibp=current_app.config["HIBP_CHECK"]
+        )
+        if not problems and verify(user.password_hash, form.new_password.data):
+            problems = ["Choose a password you have not used for this account."]
+        form.new_password.errors.extend(problems)
+    if form.errors:
+        _audit("password_reset.confirm", "rejected", user_id=user.id,
+               fields=",".join(sorted(form.errors)))
+        return render_template("reset/confirm.html", form=form, needs_mfa=needs_mfa)
+
+    if needs_mfa and not _mfa_ok(user, form.mfa_code.data or ""):
+        _audit("password_reset.confirm", "mfa_refused", user_id=user.id)
+        form.mfa_code.errors.append("We could not verify your authentication code.")
+        return render_template("reset/confirm.html", form=form, needs_mfa=needs_mfa), 403
+
+    # One transaction: use the token, change the hash, end every session.
+    new_hash = hash_password(form.new_password.data)
+    if not reset_tokens.consume(row):  # lost a race, or the token just expired
+        db.session.rollback()
+        _audit("password_reset.confirm", "invalid_token", user_id=user.id)
+        return _invalid_link()
+    user.password_hash = new_hash
+    revoke_all_sessions(user.id, commit=False)
+    db.session.commit()
+
+    session.pop(SESSION_KEY, None)
+    send_mail(
+        user.email, "Your SecureFin password was changed",
+        "The password for your SecureFin account was just changed and all sessions were "
+        "signed out. If this was not you, contact support immediately.\n",
+        kind="password_changed",
+    )
+    _audit("password_reset.confirm", "success", user_id=user.id)
+    return redirect(url_for("reset.done"), code=303)
+
+
+def request_has_session_token() -> bool:
+    return SESSION_KEY in session
+
+
+@bp.get("/reset/done")
+@public
+def done():
+    return render_template("reset/done.html")
