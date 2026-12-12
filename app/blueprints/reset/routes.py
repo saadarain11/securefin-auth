@@ -84,10 +84,12 @@ def request_reset():
         db.select(User).filter_by(email=form.email.data)
     ).scalar_one_or_none()
 
-    # Both branches generate a token, hash it and count recent tokens, so the work
-    # (and the response) is about the same. Only a real, under-cap account gets mail.
+    # Every path runs the count query exactly ONCE (an unknown address counts for id 0,
+    # which never exists) and generates and hashes a token, so the work (and the
+    # response) is about the same (DEF-007). Only a real, under-cap account gets mail.
+    recent = reset_tokens.recent_token_count(user.id if user is not None else 0)
     if user is not None and not user.is_locked and (
-        reset_tokens.recent_token_count(user.id) < reset_tokens.MAX_TOKENS_PER_ACCOUNT_PER_HOUR
+        recent < reset_tokens.MAX_TOKENS_PER_ACCOUNT_PER_HOUR
     ):
         raw = reset_tokens.issue_token(user, get_client_ip())
         link = f"{current_app.config['PUBLIC_BASE_URL']}/reset/{raw}"
@@ -107,7 +109,6 @@ def request_reset():
         if user is None:
             _audit("password_reset.request", "unknown_account")
         else:
-            reset_tokens.recent_token_count(user.id)
             _audit("password_reset.request",
                    "locked_account" if user.is_locked else "capped", user_id=user.id)
     return redirect(url_for("reset.requested"), code=303)

@@ -5,8 +5,10 @@ CSRF-protected (Flask-WTF). Rules that the SERVER enforces, whatever the form sa
 
 - **Separation of duties:** an admin cannot lock themselves or change their own role.
 - **No lock-out:** the last unlocked admin cannot be locked or demoted.
-- **Role allow-list:** the new role must be one of the roles in the database; the
-  role/permission itself is never taken from the client.
+- **Role allow-list:** the new role must be ``customer`` or ``support`` and exist in the
+  database. ``admin`` can never be given through the web: only ``flask create-admin``
+  makes admins (DEC-28). Demoting an admin is allowed (last-admin guard applies).
+  The role/permission itself is never taken from the client.
 - Every change writes an audit event with the before and after values.
 - Locking also revokes the user's sessions (``revoke_all_sessions``).
 """
@@ -19,7 +21,7 @@ from wtforms import SelectField
 from wtforms.validators import DataRequired
 
 from app.extensions import db
-from app.models import AuditLog, Role, User
+from app.models import ROLE_PERMISSIONS, WEB_ASSIGNABLE_ROLES, AuditLog, Role, User
 from app.security.audit import audit_log
 from app.security.authz import deny, require_permission
 from app.security.identity import get_current_user
@@ -81,7 +83,9 @@ def users():
         db.select(User).order_by(User.id), page=_page_number(),
         per_page=USERS_PER_PAGE, max_per_page=USERS_PER_PAGE, error_out=False,
     )
-    roles = db.session.execute(db.select(Role).order_by(Role.id)).scalars().all()
+    roles = db.session.execute(
+        db.select(Role).where(Role.name.in_(WEB_ASSIGNABLE_ROLES)).order_by(Role.id)
+    ).scalars().all()
     return render_template(
         "admin/users.html", page=page, roles=roles, form=ActionForm(),
         me=get_current_user(),
@@ -129,9 +133,22 @@ def unlock_user(user_id: int):
 @require_permission("roles:assign")
 def change_role(user_id: int):
     actor = get_current_user()
-    roles = {r.name: r for r in db.session.execute(db.select(Role)).scalars()}
+    # Allow-list = roles that exist in the DB AND may be given through the web.
+    # "admin" is never one of them: only `flask create-admin` makes admins (DEF-004).
+    roles = {
+        r.name: r
+        for r in db.session.execute(
+            db.select(Role).where(Role.name.in_(WEB_ASSIGNABLE_ROLES))
+        ).scalars()
+    }
     form = RoleForm()
-    form.role.choices = sorted(roles)  # allow-list = roles that exist in the DB
+    form.role.choices = sorted(roles)
+    if request.form.get("role") not in roles and request.form.get("role") in ROLE_PERMISSIONS:
+        audit_log("user.role_change", "rejected", actor_id=actor.id,
+                  target_type="user", target_id=user_id,
+                  details={"reason": "role_not_web_assignable",
+                           "requested": request.form.get("role")})
+        abort(400)
     if not form.validate_on_submit():
         audit_log("user.role_change", "rejected", actor_id=actor.id,
                   target_type="user", target_id=user_id,

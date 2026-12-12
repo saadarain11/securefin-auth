@@ -37,7 +37,8 @@ pytest -q
 
 - `@require_any_permission(a, b)` in `authz.py` (used by `/account/<id>`); `deny(status, reason)` is the public
   helper for finer checks inside a view; `can("perm")` hides links in templates (cosmetic only).
-- Admin pages `/admin/users`, `/admin/audit`; `flask create-admin` (the only way to create an admin).
+- Admin pages `/admin/users`, `/admin/audit`; `flask create-admin` (the only way to create an admin: the web role form refuses `admin`, DEF-004).
+- Phase 6 hardening: `flask run` is refused (use `python run.py`, DEC-33); SQLite foreign keys are ON (DEC-34); only `Host: 127.0.0.1`/`localhost` is served (DEC-35); every runtime dependency is pinned (DEC-36). If Part A adds packages, pin them AND their dependencies, or `tests/test_requirements.py` fails.
 - Part A: when you add login, **admins must be forced to enrol MFA** and a locked user must be refused with the
   same generic message as a wrong password. `tests/test_authz.py::test_public_endpoints_are_exactly_the_expected_list`
   lists every `@public` endpoint: add your login/MFA/refresh endpoints there (and remove the `dev.*` ones).

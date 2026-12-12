@@ -28,6 +28,7 @@
             <form method="post" class="inline" action="{{ url_for('admin.change_role', user_id=u.id) }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <select name="role" aria-label="New role for {{ u.email }}">
+                {% if u.role.name == 'admin' %}<option value="" selected disabled>admin (CLI only)</option>{% endif %}
                 {% for r in roles %}<option value="{{ r.name }}"{% if r.id == u.role_id %} selected{% endif %}>{{ r.name }}</option>{% endfor %}
               </select>
               <button type="submit">Change role</button>

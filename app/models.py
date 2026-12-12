@@ -101,6 +101,9 @@ ROLE_PERMISSIONS: dict[str, dict] = {
     },
 }
 DEFAULT_ROLE = "customer"
+# Roles an admin may GIVE through the web pages. "admin" is deliberately missing:
+# admins are created only with `flask create-admin` (DEC-28, DEF-004).
+WEB_ASSIGNABLE_ROLES = ("customer", "support")
 
 
 def seed_roles() -> None:

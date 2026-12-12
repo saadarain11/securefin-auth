@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import secrets
 
-from flask import Flask, g, has_request_context, request
+from flask import Flask, abort, g, has_request_context, request
+from werkzeug.sansio.utils import host_is_trusted
 
 REQUEST_ID_HEADER = "X-Request-ID"
 
@@ -35,10 +36,22 @@ def get_client_ip() -> str:
     return request.remote_addr or "-"
 
 
+def host_is_allowed(app: Flask) -> bool:
+    """True if the raw Host header names one of ALLOWED_HOSTS (port ignored)."""
+    allowed = app.config.get("ALLOWED_HOSTS")
+    if not allowed:
+        return False  # fail closed if the setting is ever removed
+    raw = request.environ.get("HTTP_HOST") or request.environ.get("SERVER_NAME", "")
+    return host_is_trusted(raw, allowed)
+
+
 def init_request_context(app: Flask) -> None:
     @app.before_request
     def _assign_request_id() -> None:
         get_request_id()
+        # First hook of all, so a forged Host never reaches identity/authz or a view.
+        if not host_is_allowed(app):
+            abort(400, description="host header not allowed")
 
     @app.after_request
     def _expose_request_id(response):

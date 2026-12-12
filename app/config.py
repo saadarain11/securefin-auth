@@ -122,6 +122,10 @@ def flask_config(settings: Settings) -> dict:
         # Base of links we e-mail (reset links). Fixed, NEVER taken from the Host
         # header, so an attacker cannot poison the link (DEC-30).
         "PUBLIC_BASE_URL": "https://127.0.0.1:5000",
+        # Host-header allow-list (DEF-009), checked by app/request_context.py: any other
+        # Host gets the generic 400 page, so a forged Host never reaches a view. The port
+        # is ignored. (Flask's own TRUSTED_HOSTS breaks url_for on the error page.)
+        "ALLOWED_HOSTS": ("127.0.0.1", "localhost"),
         # Session cookie (T4-support): the __Host- prefix forces Secure, Path=/ and
         # no Domain attribute, so a sibling subdomain cannot overwrite it.
         "SESSION_COOKIE_NAME": "__Host-session",

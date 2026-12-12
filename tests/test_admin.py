@@ -120,10 +120,39 @@ def test_admin_can_change_role_and_audit_has_before_and_after(world):
 def test_new_role_applies_on_next_request(world):
     app, ids = world
     cust = _as(app, ids["cust"])
-    assert cust.get("/admin/users").status_code == 403
+    assert cust.get(f"/account/{ids['cust2']}").status_code == 403
     post_form(_as(app, ids["admin"]), f"/admin/users/{ids['cust']}/role",
-              {"role": "admin"}, form_page="/admin/users")
-    assert cust.get("/admin/users").status_code == 200  # DB lookup, no cached role
+              {"role": "support"}, form_page="/admin/users")
+    # DB lookup, no cached role: as support, alice may now see bob's limited view.
+    assert cust.get(f"/account/{ids['cust2']}").status_code == 200
+
+
+def test_admin_role_cannot_be_granted_through_the_web(world):
+    """DEF-004: only `flask create-admin` may make an admin (DEC-28)."""
+    app, ids = world
+    admin = _as(app, ids["admin"])
+    r = post_form(admin, f"/admin/users/{ids['cust']}/role", {"role": "admin"},
+                  form_page="/admin/users")
+    assert r.status_code == 400
+    assert _user(app, ids["cust"])[0] == "customer"
+    (row, details), = _audit(app, "user.role_change")
+    assert row.outcome == "rejected" and row.actor_id == ids["admin"]
+    assert details == {"reason": "role_not_web_assignable", "requested": "admin"}
+
+
+def test_role_dropdown_never_offers_admin(world):
+    app, ids = world
+    body = _as(app, ids["admin"]).get("/admin/users").get_data(as_text=True)
+    assert 'value="admin"' not in body
+    assert 'value="support"' in body and 'value="customer"' in body
+
+
+def test_admin_can_still_be_demoted_through_the_web(world):
+    app, ids = world
+    r = post_form(_as(app, ids["admin"]), f"/admin/users/{ids['admin2']}/role",
+                  {"role": "support"}, form_page="/admin/users")
+    assert r.status_code == 303
+    assert _user(app, ids["admin2"])[0] == "support"
 
 
 def test_lock_revokes_sessions_and_is_audited(world):

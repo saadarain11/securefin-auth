@@ -16,6 +16,23 @@ cryptography==51.0.1
 python-dotenv==1.2.4
 email-validator==2.4.0
 
+# --- Runtime, pulled in by the packages above (pinned so every install is the
+# exact set we tested and pip-audit checks THAT set; DEF-008) ---
+argon2-cffi-bindings==26.2.0
+blinker==1.9.0
+cffi==2.1.1
+click==8.5.1
+Deprecated==3.0.1
+dnspython==2.9.2
+idna==3.22
+itsdangerous==2.2.0
+MarkupSafe==3.0.4
+ordered-set==4.1.0
+packaging==26.4
+pycparser==3.12
+typing_extensions==4.16.0
+wrapt==2.5.2
+
 # --- Testing and security tooling ---
 pytest==9.2.0
 bandit==1.9.4

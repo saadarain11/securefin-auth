@@ -117,6 +117,24 @@ def test_locked_account_gets_the_same_answer_but_no_mail(app, client):
     assert response.status_code == 303 and outbox(app) == []
 
 
+@pytest.mark.parametrize("case", ["unknown", "known", "locked", "capped"])
+def test_every_request_path_runs_the_count_query_exactly_once(app, client, monkeypatch, case):
+    """DEF-007: same DB work on every path, so timing does not reveal the account state."""
+    create_user(app, "alice@example.com", password=OLD_PASSWORD)
+    create_user(app, "locked@example.com", locked=True)
+    if case == "capped":
+        for _ in range(reset_tokens.MAX_TOKENS_PER_ACCOUNT_PER_HOUR):
+            request_reset(client)
+    calls = []
+    real = reset_tokens.recent_token_count
+    monkeypatch.setattr(reset_tokens, "recent_token_count",
+                        lambda uid: calls.append(uid) or real(uid))
+    email = {"unknown": "nobody@example.com", "locked": "locked@example.com"}.get(
+        case, "alice@example.com")
+    assert request_reset(client, email).status_code == 303
+    assert len(calls) == 1
+
+
 # --- token storage ----------------------------------------------------------------
 
 
