@@ -63,3 +63,156 @@ Threat IDs come from the group report (Table 2.3).
 
 At least 50 OWASP ASVS 5.0.0 requirements are mapped to code and tests in
 [docs/ASVS_MAPPING.md](docs/ASVS_MAPPING.md).
+
+---
+
+## 3. Setup on Windows (PowerShell)
+
+You need **Python 3.12** (installed with the `py` launcher) and **Git**. Every command below
+is for **Windows PowerShell**, run from the project folder (the one that contains `run.py`).
+
+**Step 1. Get the code**
+
+```powershell
+git clone <repository-url> securefin-auth
+cd securefin-auth
+```
+
+(If you received the code as a zip, unzip it and `cd` into the folder instead.)
+
+**Step 2. Create and activate a virtual environment**
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+```
+
+If PowerShell says scripts are disabled, run this once for your user, then activate again:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+```
+
+**Step 3. Install the pinned dependencies**
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+**Step 4. Create your `.env` with fresh random keys**
+
+```powershell
+python scripts/gen_keys.py --enable-dev-login
+```
+
+This creates `.env` only if it does not exist yet, and never prints the keys.
+`--enable-dev-login` turns on the temporary `/dev/login-as` page (development only).
+Leave the flag out to keep the dev login OFF (do that before a ZAP scan).
+
+**Step 5. Create the database**
+
+```powershell
+flask --app app init-db
+```
+
+This creates `instance/securefin.db` and the three roles with their permissions.
+It is safe to run again.
+
+**Step 6. (Optional) Create demo users**
+
+```powershell
+flask --app app seed-demo
+```
+
+See [section 8](#8-demo-users-admin-and-audit-commands).
+
+**Step 7. Start the app**
+
+```powershell
+python run.py
+```
+
+Open **https://127.0.0.1:5000** in your browser. Stop the server with `Ctrl+C`.
+
+> Use `python run.py` only. `flask run` is refused on purpose (it could start the
+> Werkzeug debugger or listen on all network cards; DEC-33, DEF-005).
+> The other `flask --app app ...` commands are fine.
+
+## 4. Configuration (`.env`)
+
+All settings are environment variables loaded from `.env` (python-dotenv). The file is
+in `.gitignore`. `.env.example` shows the shape with placeholder values only.
+**The app refuses to start** if any of these is missing or invalid.
+
+| Variable | Required value | Meaning |
+|---|---|---|
+| `APP_ENV` | `development` or `production` | Environment name. The dev login can only run in `development`. |
+| `SECRET_KEY` | at least 43 characters (32 random bytes, base64url) | Signs the session cookie and CSRF tokens. The `CHANGE_ME` placeholder is rejected. |
+| `DATA_ENCRYPTION_KEY` | base64 of **exactly 32 bytes** | AES-256-GCM key for full name and phone. |
+| `DATABASE_URL` | e.g. `sqlite:///securefin.db` | A relative SQLite path is created inside `instance/`. |
+| `ENABLE_DEV_LOGIN` | `0` or `1` | `1` shows the temporary `/dev/login-as` page and a red banner. Refused unless `APP_ENV=development`. Keep `0` for ZAP scans and shared machines. |
+| `HIBP_CHECK` | `0` or `1` | `1` also checks new passwords against Have I Been Pwned (k-anonymity). If the service is unreachable a warning is logged and the local list is used. |
+
+Fixed settings that are **not** configurable on purpose (see `app/config.py`): HTTPS on
+`127.0.0.1:5000` only, `debug=False`, 16 KB request-body limit, 30-minute session lifetime,
+allowed Host headers `127.0.0.1` and `localhost`.
+
+## 5. Key generation and storage
+
+- `scripts/gen_keys.py` uses Python's `secrets` module (the operating system's random number
+  generator). It writes `SECRET_KEY` (64 random bytes) and `DATA_ENCRYPTION_KEY` (32 random
+  bytes, base64) into `.env`, and **never prints them**. It never overwrites an existing `.env`.
+- Never commit `.env`, paste it into chat, or print it. `.env`, `instance/`, `certs/` and
+  `*.db` are in `.gitignore`.
+- **Back up `DATA_ENCRYPTION_KEY` together with the database.** If the key is lost, every
+  encrypted name and phone number is unreadable. If `SECRET_KEY` changes, existing sessions
+  and CSRF tokens simply stop working.
+- **Production:** the keys would live in a secrets manager or KMS (Azure Key Vault, AWS KMS or
+  HashiCorp Vault) with access control, rotation and encrypted backups. A `.env` file is the
+  prototype's substitute (limitation LIM-05, ASVS 13.3.1 not met).
+
+## 6. TLS (HTTPS)
+
+`run.py` serves **HTTPS only**, on `127.0.0.1:5000`, never on `0.0.0.0`. The minimum
+protocol is **TLS 1.3** (decision DEC-03). Which certificate is used:
+
+| Case | When | Browser |
+|---|---|---|
+| mkcert certificate | `certs/cert.pem` and `certs/key.pem` exist | Trusted, no warning |
+| adhoc self-signed | those files do not exist | Warning page: choose *Advanced*, then *Proceed to 127.0.0.1* |
+
+To use mkcert (one time; [mkcert](https://github.com/FiloSottile/mkcert) must be installed,
+for example `winget install FiloSottile.mkcert`):
+
+```powershell
+mkcert -install
+New-Item -ItemType Directory -Force certs
+mkcert -cert-file certs/cert.pem -key-file certs/key.pem 127.0.0.1 localhost
+```
+
+The start-up line in the console says which certificate is in use. `certs/` is gitignored:
+never commit a private key. In production TLS would end at a proxy or load balancer with a
+certificate from a public CA (LIM-06).
+
+## 7. Running the app
+
+```powershell
+python run.py
+```
+
+Pages to try (all start at `https://127.0.0.1:5000`):
+
+| URL | What |
+|---|---|
+| `/` | Home page |
+| `/register` | Registration |
+| `/reset/request` | Forgot password. The "e-mail" is a text file in `instance/mail_outbox/` |
+| `/dev/login-as` | Temporary sign-in as a demo user (only if `ENABLE_DEV_LOGIN=1`) |
+| `/account/<id>` | Profile (ownership rules apply) |
+| `/admin/users`, `/admin/audit` | Admin pages (admin role only) |
+
+Logs: `instance/logs/app.log` (rotating application log). The audit log is a database
+table, separate from this file.
+
+To start again from zero, stop the server and delete `instance/securefin.db`,
+`instance/demo_credentials.txt` and `instance/mail_outbox/`, then repeat steps 5 and 6.
