@@ -41,6 +41,20 @@ def _render(code: int):
     return html, code
 
 
+def _audit_security_event(code: int, error: HTTPException) -> None:
+    """Record rate-limit hits and failed CSRF checks (ASVS v5.0.0-16.3.3: attempts to
+    bypass anti-automation and request-forgery controls). Never blocks the response."""
+    from app.security.audit import audit_log
+
+    try:
+        if isinstance(error, CSRFError):
+            audit_log("csrf.failed", "denied", details={"path": request.path})
+        else:
+            audit_log("rate_limit.exceeded", "denied", details={"path": request.path})
+    except Exception:  # noqa: BLE001 - an audit outage must not turn a 429/400 into a 500
+        log.error("audit write failed for http %s event", code)
+
+
 def handle_http_error(error: HTTPException):
     code = error.code or FALLBACK_CODE
     if code not in ERROR_TEXT:
@@ -60,6 +74,8 @@ def handle_http_error(error: HTTPException):
         get_client_ip(),
         error.description,
     )
+    if code == 429 or isinstance(error, CSRFError):
+        _audit_security_event(code, error)
     response, status = _render(code)
     if code == 405 and getattr(error, "valid_methods", None):
         return response, status, {"Allow": ", ".join(error.valid_methods)}
