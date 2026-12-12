@@ -214,3 +214,118 @@ def test_reset_token_in_a_logged_path_is_redacted(app):
         audit_log("x", "ok", details={"path": f"/reset/{TOKEN}"})
         assert TOKEN not in _rows()[0].details
         assert "/reset/[REDACTED]" in _rows()[0].details
+
+
+# --- wiring: deny-by-default 403s and dev login ---------------------------------------
+
+from app.security.authz import public, require_permission  # noqa: E402
+from tests.conftest import create_user, dev_login, post_form  # noqa: E402
+
+
+def _routes(app):
+    @app.get("/_test/forgotten")
+    def forgotten():  # NO marker
+        return "secret"
+
+    @app.get("/_test/audit")
+    @require_permission("audit:read")
+    def needs_audit():
+        return "ok"
+
+    @app.get("/reset/<token>")
+    @public
+    def fake_reset(token):
+        return "x"
+
+
+@pytest.fixture
+def wired_app(make_app):
+    return make_app({"ENABLE_DEV_LOGIN": "1"}, setup=_routes)
+
+
+def _events(app, action):
+    with app.app_context():
+        return [r for r in _rows() if r.action == action]
+
+
+def test_unmarked_endpoint_denial_is_audited(wired_app):
+    wired_app.test_client().get("/_test/forgotten")
+    (row,) = _events(wired_app, "access.denied")
+    assert row.outcome == "denied" and row.actor_id is None
+    assert row.target_id == "forgotten"
+    assert '"reason":"endpoint_not_marked"' in row.details
+    assert row.ip != "-" and len(row.request_id) == 16
+
+
+def test_401_and_403_denials_are_audited_with_actor(wired_app):
+    anon = wired_app.test_client()
+    anon.get("/_test/audit")
+    customer_id = create_user(wired_app, "c@example.com", "customer")
+    client = wired_app.test_client()
+    dev_login(client, customer_id)
+    client.get("/_test/audit?role=admin")
+    rows = _events(wired_app, "access.denied")
+    assert [r.actor_id for r in rows] == [None, customer_id]
+    assert '"reason":"not_authenticated"' in rows[0].details
+    assert '"reason":"missing_permission"' in rows[1].details
+    assert '"permission":"audit:read"' in rows[1].details
+    assert "role=admin" not in rows[1].details  # query strings are never stored
+    with wired_app.app_context():
+        assert verify_chain().ok
+
+
+def test_reset_token_in_denied_path_never_reaches_audit_log(wired_app, monkeypatch):
+    # /reset/<token> is public so it is not denied; force a denial by marking it
+    # as needing a permission, then request it with a token-shaped path.
+    wired_app.view_functions["fake_reset"]._authz_public = False
+    wired_app.view_functions["fake_reset"]._authz_permission = "audit:read"
+    wired_app.test_client().get(f"/reset/{TOKEN}")
+    (row,) = _events(wired_app, "access.denied")
+    assert TOKEN not in row.details and "/reset/[REDACTED]" in row.details
+
+
+def test_denial_still_happens_if_the_audit_write_fails(wired_app, monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr("app.security.authz.audit_log", boom)
+    assert wired_app.test_client().get("/_test/forgotten").status_code == 403
+
+
+def test_dev_login_success_and_logout_are_audited(wired_app):
+    user_id = create_user(wired_app, "c@example.com")
+    client = wired_app.test_client()
+    dev_login(client, user_id)
+    post_form(client, "/dev/logout", {}, form_page="/")
+    (login,) = _events(wired_app, "dev_login")
+    (logout,) = _events(wired_app, "dev_logout")
+    assert (login.outcome, login.actor_id, login.target_id) == ("success", user_id, str(user_id))
+    assert (logout.outcome, logout.actor_id) == ("success", user_id)
+
+
+def test_dev_login_of_locked_user_is_audited_as_refused(wired_app):
+    locked_id = create_user(wired_app, "l@example.com", locked=True)
+    client = wired_app.test_client()
+    from tests.conftest import get_csrf
+    token = get_csrf(client, "/dev/login-as")
+    response = client.post("/dev/login-as", data={"user_id": str(locked_id), "csrf_token": token},
+                           headers={"Referer": "https://localhost/dev/login-as"})
+    # locked users are not offered to anyone; the form still posts the id
+    assert response.status_code in (400, 403)
+    rows = _events(wired_app, "dev_login")
+    assert rows and all(r.outcome == "refused" for r in rows)
+    assert '"reason":"unknown_or_locked"' in rows[0].details
+
+
+def test_no_password_text_reaches_the_audit_table(wired_app):
+    """Post a password to a protected URL and to a denied form: it must never be stored."""
+    client = wired_app.test_client()
+    client.post("/_test/audit", data={"password": PASSWORD, "token": TOKEN})
+    client.get(f"/_test/audit?password={PASSWORD}&token={TOKEN}")
+    with wired_app.app_context():
+        dump = " ".join(
+            " ".join(str(v) for v in (r.action, r.target_id, r.details, r.target_type))
+            for r in _rows()
+        )
+        assert _rows(), "expected denial events to exist"
+        assert PASSWORD not in dump and TOKEN not in dump
