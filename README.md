@@ -318,7 +318,7 @@ git archive --format=zip --output=..\ITS68504_A2_GroupNo_Code.zip main
 Check the zip before you submit it:
 
 ```powershell
-tar -tf ..\ITS68504_A2_GroupNo_Code.zip | Select-String "^(\.env$|instance/|certs/|_context/|CLAUDE|\.claude/|\.venv/)"
+tar -tf ..\ITS68504_A2_GroupNo_Code.zip | Select-String "^(\.env$|instance/|certs/|_context/|\.venv/)"
 ```
 
 This must print nothing (`.env.example` is expected and is not matched).

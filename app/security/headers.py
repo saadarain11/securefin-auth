@@ -13,7 +13,7 @@ Added to EVERY response (including error pages) by an after_request hook.
 | X-Frame-Options: DENY | clickjacking defence for old browsers | - |
 | Cache-Control: no-store | don't cache pages with personal data | 14.3.2 |
 
-Note on Referrer-Policy: CLAUDE.md asked for ``no-referrer``. With ``no-referrer`` the
+Note on Referrer-Policy: the project requirements asked for ``no-referrer``. With ``no-referrer`` the
 browser sends no Referer on our own form posts, and Flask-WTF's HTTPS CSRF check
 (WTF_CSRF_SSL_STRICT) then rejects every form. ``same-origin`` still sends nothing to
 other sites but keeps that extra CSRF check. See docs/DECISIONS.md and DEFECTS.md.

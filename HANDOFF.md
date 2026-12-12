@@ -59,7 +59,7 @@ pytest -q
 ## Part A checklist (suggested order)
 
 1. Read `README.md`, `docs/DECISIONS.md` (LIM-01, LIM-04, LIM-12, LIM-16) and this file. Run `pytest -q` first: it must be green before you start.
-2. Branch `feat/login` (then `feat/mfa`, `feat/tokens`): small commits, same rules as Part B (CLAUDE.md sections 6 and 7).
+2. Branch `feat/login` (then `feat/mfa`, `feat/tokens`): small commits, same rules as Part B (the project requirements, sections 6 and 7).
 3. **Login page** (`@public`): same generic message for unknown email, wrong password and locked user; use `verify(dummy_hash(), pw)` for unknown emails; refuse `is_locked`; rehash when `needs_rehash`.
 4. **Throttling** with `limiter`: per IP and per account, growing delays (T1, T9). Audit `login.failure` and 429s.
 5. **TOTP**: implement `verify_user_mfa(user, code)`; enrolment page; set `mfa_enabled`; force admins to enrol; the reset flow already calls it.
