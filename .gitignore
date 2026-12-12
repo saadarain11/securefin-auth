@@ -1,0 +1,33 @@
+# --- secrets & local data (NEVER commit) ---
+.env
+instance/
+certs/
+*.db
+*.sqlite
+*.pem
+*.key
+
+# --- assignment reference files (contain names/IDs) ---
+_context/
+
+# --- Python ---
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# --- tool output ---
+bandit-report.*
+zap-report.*
+
+# --- editors / OS ---
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# --- Claude Code personal settings ---
+.claude/settings.local.json
