@@ -5,7 +5,9 @@ SecureFin Sdn. Bhd. is a fictional fintech portal. Our Group chose the User Auth
 This repository is a small Flask web app with server-rendered HTML pages, built to match the threat model (T1-T10) and design in our group report.
 
 **Q3 contributors**
+
 | Part | Member | Student ID |
+|---|---|---|
 | Foundation + Part B (registration, audit log, RBAC, password reset, hardening) | Saad Muhammad | 0381969 |
 | Part A (login, TOTP MFA, RS256 tokens, login throttling) | *teammate name* | *ID* |
 
