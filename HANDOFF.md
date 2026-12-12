@@ -1,0 +1,51 @@
+# Hand-off notes for Part A (login, TOTP MFA, tokens, login throttling)
+
+Part A covers threats T1, T2, T4 and T9 (login). The Foundation and Part B code
+already provides the interfaces below, so Part A plugs in and does not need to change
+other modules. *Status: Phase 1 (Foundation). Updated at the end of every phase.*
+
+## How to run
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python scripts/gen_keys.py --enable-dev-login   # creates .env once, never prints keys
+flask init-db
+flask seed-demo                                  # passwords -> instance/demo_credentials.txt
+python run.py                                    # https://127.0.0.1:5000
+pytest -q
+```
+
+## Interfaces you use or replace
+
+| Function | File | Behaviour now | What Part A does |
+|---|---|---|---|
+| `get_current_user()` | `app/security/identity.py` | returns `g.current_user` or None | unchanged; everything else calls this |
+| `load_current_user()` (before_request) | same | **dev only:** reads the user id from the signed Flask session set by `/dev/login-as`, and signs out locked users or users whose `token_version` changed | **replace** with RS256 access-token verification: fixed algorithm (never trust the token's `alg`), check `exp`, `iss`, `aud`, then load the user from the DB, reject `is_locked`, and reject when the token's `token_version` claim != `users.token_version` |
+| `revoke_all_sessions(user_id, commit=True)` | `app/security/sessions.py` | **real:** `token_version += 1`, sets `revoked_at` on all active refresh tokens | call it on logout-everywhere and on refresh-token reuse detection |
+| `verify_user_mfa(user, code) -> bool` | `app/security/mfa.py` | raises `NotImplementedError` (callers treat it as failure) | implement TOTP: single use, ±1 step drift, rate limited (ASVS 6.5.1, 6.5.5, 6.6.3) |
+| `passwords.verify(hash, pw)` / `needs_rehash(hash)` / `dummy_hash()` | `app/security/passwords.py` | done | login: on unknown email call `verify(dummy_hash(), pw)` so timing matches (T7); on success, if `needs_rehash`, store a fresh hash |
+| `@public`, `@require_permission("x:y")` | `app/security/authz.py` | done; unmarked endpoints get 403 | mark the login/MFA/refresh endpoints `@public`. `tests/test_authz.py::test_every_real_endpoint_is_marked` fails if you forget |
+| `users.is_locked` | `app/models.py` | set by admins (Phase 4) | login must refuse locked users with the SAME generic message as a wrong password |
+| `users.mfa_enabled` | `app/models.py` | default False | set True after TOTP enrolment. **Admins must be forced to enrol** (report T10) |
+| `RefreshToken` table | `app/models.py` | table only | store SHA-256 of each refresh token, rotate on use, revoke the whole `family_id` on reuse |
+| `limiter` | `app/extensions.py` | Flask-Limiter, in-memory | add per-IP and per-account limits with growing delays to login (T1, T9) |
+| `audit_log(...)` | `app/security/audit.py` | arrives in Phase 2 | log every login success/failure, MFA result and token event (never the password, code or token) |
+
+## Must delete when Part A lands
+
+- `app/blueprints/dev/` and `app/templates/dev/`
+- the dev-login block in `app/__init__.py` (`if settings.enable_dev_login: ...`)
+- the dev-session code in `app/security/identity.py` (`DEV_SESSION_*`)
+- the banner and sign-out form in `app/templates/base.html`
+- the `ENABLE_DEV_LOGIN` setting in `app/config.py`, `.env.example` and `scripts/gen_keys.py`
+- `tests/test_dev_login.py` and the `dev_login` helper in `tests/conftest.py` (replace with real login)
+
+## Rules that must stay true
+
+- Never enable the Werkzeug debugger; never bind to 0.0.0.0.
+- Only ORM queries (or `text()` with bound parameters).
+- Never log passwords, MFA codes, tokens or decrypted personal data. `app/logging_setup.py`
+  strips CR/LF and redacts `/reset/<token>`. Add redaction for anything new.
+- Keep `pytest -q` green and `bandit -r app -ll` clean.
