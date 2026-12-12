@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Register{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Create an account</h1>
+  <form method="post" action="{{ url_for('register.register') }}" novalidate>
+    {{ form.hidden_tag() }}
+    {% for field in [form.email, form.full_name, form.phone, form.password, form.confirm_password] %}
+      {{ field.label }}
+      {{ field() }}
+      {% for error in field.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+    {% endfor %}
+    <p class="muted">Password: at least 15 characters. A short sentence is fine; spaces are allowed.</p>
+    <button type="submit">Register</button>
+  </form>
+</section>
+{% endblock %}

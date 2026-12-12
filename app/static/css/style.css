@@ -59,3 +59,4 @@ button {
 table { border-collapse: collapse; width: 100%; }
 th, td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid #d8dee6; }
 .site-footer { text-align: center; color: #5a6573; font-size: 0.85rem; padding: 2rem 0; }
+.field-error { color: #b3261e; margin: 0.25rem 0 0; font-size: 0.9rem; }

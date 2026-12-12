@@ -24,8 +24,9 @@
           <button type="submit" class="link-button">Sign out</button>
         </form>
         {% endif %}
-      {% elif dev_login_enabled %}
-        <a href="{{ url_for('dev.login_as') }}">Dev login</a>
+      {% else %}
+        <a href="{{ url_for('register.register') }}">Register</a>
+        {% if dev_login_enabled %}<a href="{{ url_for('dev.login_as') }}">Dev login</a>{% endif %}
       {% endif %}
     </nav>
   </header>
