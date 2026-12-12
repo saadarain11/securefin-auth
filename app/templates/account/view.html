@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Account{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>{% if view == "own" %}My account{% else %}Customer account (limited view){% endif %}</h1>
+  <table>
+    <tr><th>Email</th><td>{{ account.email }}</td></tr>
+    <tr><th>Full name</th><td>{{ full_name }}</td></tr>
+    <tr><th>Phone</th><td>{{ phone }}</td></tr>
+    <tr><th>Role</th><td>{{ account.role.name }}</td></tr>
+  </table>
+  {% if view == "limited" %}
+  <p class="muted">Support view: the phone number is masked.</p>
+  {% endif %}
+</section>
+{% endblock %}

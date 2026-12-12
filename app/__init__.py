@@ -67,6 +67,10 @@ def create_app(
 
     app.register_blueprint(register_bp)
 
+    from app.blueprints.account.routes import bp as account_bp
+
+    app.register_blueprint(account_bp)
+
     if settings.enable_dev_login:  # config already guarantees APP_ENV=development
         from app.blueprints.dev.routes import bp as dev_bp
 
