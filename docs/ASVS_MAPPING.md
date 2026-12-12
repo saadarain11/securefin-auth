@@ -52,18 +52,14 @@ Threat IDs (T1-T10) come from the group report, Table 2.3.
 | v5.0.0-6.2.9 | L2 | Passwords of at least 64 characters allowed (max 128) | `app/security/password_policy.py` | `tests/test_password_policy.py::test_64_plus_characters_are_allowed`, `tests/test_registration.py::test_unicode_name_and_long_passphrase_are_accepted` | T1 | 3 |
 | v5.0.0-6.3.8 | L3 | Registration does not reveal whether an account exists | `app/blueprints/register/routes.py:register` (same redirect, page and work), DEC-18 | `tests/test_registration.py::test_duplicate_email_gets_an_identical_response`, `::test_duplicate_with_different_case_and_password_is_still_generic` | T7 | 3 |
 | v5.0.0-15.3.3 | L2 | Mass-assignment protection (allowed fields per action) | `app/blueprints/register/routes.py:RegistrationForm`, `_create_user` (constant role), DEC-19 | `tests/test_registration.py::test_role_admin_in_the_request_is_ignored` | T5 | 3 |
+| v5.0.0-6.3.8 | L3 | Forgot-password page does not reveal whether an account exists (same redirect and page; same work) | `app/blueprints/reset/routes.py:request_reset`, DEC-29, LIM-17 | `tests/test_password_reset.py::test_unknown_and_known_email_get_identical_responses`, `::test_locked_account_gets_the_same_answer_but_no_mail`, `::test_fourth_request_in_an_hour_is_generic_but_sends_no_email` | T7 | 5 |
+| v5.0.0-2.4.1 | L2 | Anti-automation on the reset flow (5 requests/IP/hour, 3 tokens/account/hour, limits on link and confirm) | `app/blueprints/reset/routes.py` (`@limiter.limit`), `app/security/reset_tokens.py:recent_token_count` | `tests/test_password_reset.py::test_per_ip_limit_returns_429_on_the_sixth_request`, `::test_fourth_request_in_an_hour_is_generic_but_sends_no_email` | T9 | 5 |
+| v5.0.0-11.5.1 | L2 | Reset token from a CSPRNG with at least 128 bits (we use 256) | `app/security/reset_tokens.py:new_raw_token` (`secrets.token_urlsafe(32)`) | `tests/test_password_reset.py::test_token_is_256_bit_and_only_its_hash_is_stored` | T3 | 5 |
+| v5.0.0-6.4.3 | L2 | Reset process does not bypass MFA (fails closed until Part A) | `app/blueprints/reset/routes.py:_mfa_ok`, `confirm` | `tests/test_password_reset.py::test_mfa_user_cannot_reset_until_part_a`, `::test_mfa_verifier_crash_is_treated_as_failure`, `::test_mfa_user_with_a_working_verifier_can_reset` | T3 | 5 |
+| v5.0.0-6.3.7 | L3 | User is notified after a credential reset (mock e-mail) | `app/blueprints/reset/routes.py:confirm` (`send_mail` kind `password_changed`) | `tests/test_password_reset.py::test_successful_reset_changes_password_revokes_sessions_and_notifies` | T3 | 5 |
+| v5.0.0-7.4.3 | L2 | All sessions are ended after a password reset | `app/blueprints/reset/routes.py:confirm` (`revoke_all_sessions(commit=False)`) | `tests/test_password_reset.py::test_successful_reset_changes_password_revokes_sessions_and_notifies`, `::test_reset_signs_out_a_dev_login_session` | T3 | 5 |
+| v5.0.0-6.4.2 | L1 | No password hints or secret questions (met by not having the feature) | `app/blueprints/reset/` (e-mail link only) | n/a (feature absent) | T3 | 5 |
 
-## Planned (later phases)
-
-| ASVS ID | Requirement (paraphrase) | Phase |
-|---|---|---|
-| v5.0.0-6.3.8 | No user enumeration: the reset page (registration part is met) | 5 |
-| v5.0.0-2.4.1 | Anti-automation on the reset page (registration part is met) | 5 |
-| v5.0.0-11.5.1 | CSPRNG with at least 128 bits for reset tokens | 5 |
-| v5.0.0-6.4.3 | Reset does not bypass MFA | 5 |
-| v5.0.0-6.3.7 | User notified after a credential reset | 5 |
-| v5.0.0-7.4.3 | Sessions ended after a password reset | 5 |
-| v5.0.0-6.4.2 | No secret questions or password hints | 5 |
 | v5.0.0-8.2.2 | L1 | Data-specific access only for users with explicit permission to that item (IDOR/BOLA) | `app/blueprints/account/routes.py:view_account` (ownership check, same 403 for unknown ids) | `tests/test_account.py::test_idor_customer_cannot_read_another_customer`, `::test_unknown_id_looks_the_same_as_forbidden_id`, `::test_support_cannot_read_staff_accounts` | T10 | 4 |
 | v5.0.0-7.4.2 | L1 | All sessions end when an account is disabled | `app/blueprints/admin/routes.py:_set_locked` (calls `revoke_all_sessions`) | `tests/test_admin.py::test_lock_revokes_sessions_and_is_audited` | T10 | 4 |
 | v5.0.0-8.2.1 | L1 | Admin functions need explicit permission; roles/duties separated (admin cannot change own role or lock self; role from DB allow-list) | `app/blueprints/admin/routes.py` (`@require_permission` on every route, `_refuse_self`, `RoleForm`) | `tests/test_admin.py::test_forced_browsing_to_admin_urls_is_403`, `::test_admin_cannot_change_own_role`, `::test_role_value_outside_allow_list_is_rejected`, `tests/test_authz.py::test_public_endpoints_are_exactly_the_expected_list` | T10 | 4 |

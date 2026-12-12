@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Reset password{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Reset your password</h1>
+  <p class="muted">Enter your account email. If an account exists, we will send a reset link.</p>
+  <form method="post" action="{{ url_for('reset.request_reset') }}" novalidate>
+    {{ form.hidden_tag() }}
+    {{ form.email.label }}
+    {{ form.email() }}
+    {% for error in form.email.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+    <button type="submit">Send reset link</button>
+  </form>
+</section>
+{% endblock %}

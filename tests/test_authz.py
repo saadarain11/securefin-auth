@@ -111,6 +111,7 @@ def test_permission_name_must_be_resource_action():
 
 EXPECTED_PUBLIC = {
     "main.index", "register.register", "register.submitted", "dev.login_as", "dev.logout",
+    "reset.request_reset", "reset.requested", "reset.token_entry", "reset.start", "reset.confirm", "reset.done",
 }
 EXPECTED_PROTECTED = {
     "account.view_account": "any:profile:read_own|customer:read_limited",

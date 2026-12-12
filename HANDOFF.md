@@ -2,7 +2,7 @@
 
 Part A covers threats T1, T2, T4 and T9 (login). The Foundation and Part B code
 already provides the interfaces below, so Part A plugs in and does not need to change
-other modules. *Status: Phase 4 (RBAC). Updated at the end of every phase.*
+other modules. *Status: Phase 5 (password reset). Updated at the end of every phase.*
 
 ## How to run
 
@@ -41,6 +41,17 @@ pytest -q
 - Part A: when you add login, **admins must be forced to enrol MFA** and a locked user must be refused with the
   same generic message as a wrong password. `tests/test_authz.py::test_public_endpoints_are_exactly_the_expected_list`
   lists every `@public` endpoint: add your login/MFA/refresh endpoints there (and remove the `dev.*` ones).
+
+## Added in Phase 5 (password reset)
+
+- Endpoints (all `@public`): `/reset/request`, `/reset/requested`, `/reset/<token>` (Continue page), `/reset/start` (POST), `/reset/confirm`, `/reset/done`.
+  Token rules live in `app/security/reset_tokens.py`; the flow in `app/blueprints/reset/routes.py`.
+- **Part A must implement `verify_user_mfa(user, code) -> bool`.** The reset page asks MFA users for a code and calls it. Until then it raises
+  `NotImplementedError`, which the reset treats as a failed check, so MFA users cannot reset (LIM-17). Remove the test
+  `tests/test_password_reset.py::test_mfa_user_cannot_reset_until_part_a` assumption when it becomes real.
+- After a reset, `revoke_all_sessions()` has bumped `token_version` and revoked refresh tokens: your token check must reject old tokens.
+- The `/reset/<token>` page is a Continue button on purpose (SameSite=Strict, DEC-31). Do not turn it back into a redirect and do not relax the cookie.
+- Add a "sign in" link on `/reset/done` when the login page exists.
 
 ## Must delete when Part A lands
 

@@ -232,11 +232,6 @@ def _routes(app):
     def needs_audit():
         return "ok"
 
-    @app.get("/reset/<token>")
-    @public
-    def fake_reset(token):
-        return "x"
-
 
 @pytest.fixture
 def wired_app(make_app):
@@ -275,10 +270,11 @@ def test_401_and_403_denials_are_audited_with_actor(wired_app):
 
 
 def test_reset_token_in_denied_path_never_reaches_audit_log(wired_app, monkeypatch):
-    # /reset/<token> is public so it is not denied; force a denial by marking it
-    # as needing a permission, then request it with a token-shaped path.
-    wired_app.view_functions["fake_reset"]._authz_public = False
-    wired_app.view_functions["fake_reset"]._authz_permission = "audit:read"
+    # The real /reset/<token> view is public, so force a denial by marking it as
+    # needing a permission, then request it with a token-shaped path.
+    view = wired_app.view_functions["reset.token_entry"]
+    monkeypatch.setattr(view, "_authz_public", False)
+    monkeypatch.setattr(view, "_authz_permission", "audit:read", raising=False)
     wired_app.test_client().get(f"/reset/{TOKEN}")
     (row,) = _events(wired_app, "access.denied")
     assert TOKEN not in row.details and "/reset/[REDACTED]" in row.details

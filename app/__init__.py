@@ -67,6 +67,10 @@ def create_app(
 
     app.register_blueprint(register_bp)
 
+    from app.blueprints.reset.routes import bp as reset_bp
+
+    app.register_blueprint(reset_bp)
+
     from app.blueprints.account.routes import bp as account_bp
 
     app.register_blueprint(account_bp)

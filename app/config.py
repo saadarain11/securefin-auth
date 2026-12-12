@@ -119,6 +119,9 @@ def flask_config(settings: Settings) -> dict:
         # Never run with the Werkzeug debugger (it allows remote code execution).
         "DEBUG": False,
         "PREFERRED_URL_SCHEME": "https",
+        # Base of links we e-mail (reset links). Fixed, NEVER taken from the Host
+        # header, so an attacker cannot poison the link (DEC-30).
+        "PUBLIC_BASE_URL": "https://127.0.0.1:5000",
         # Session cookie (T4-support): the __Host- prefix forces Secure, Path=/ and
         # no Domain attribute, so a sibling subdomain cannot overwrite it.
         "SESSION_COOKIE_NAME": "__Host-session",
