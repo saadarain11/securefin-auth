@@ -1,9 +1,13 @@
 # SecureFin Auth Module
 
-Secure coding part (Q3) of ITS68504 Secured Software Systems, Assessment 2.
-SecureFin Sdn. Bhd. is a fictional fintech portal. This repository is its
-**User Authentication & Authorisation module**: a small Flask web app with server-rendered
-HTML pages, built to match the threat model (T1-T10) and design in our group report.
+Secure coding part (Q3) of Secured Software Systems Module, Group Assignment.
+SecureFin Sdn. Bhd. is a fictional fintech portal. Our Group chose the User Authentication and Authorisation Module.
+This repository is a small Flask web app with server-rendered HTML pages, built to match the threat model (T1-T10) and design in our group report.
+
+**Q3 contributors**
+| Part | Member | Student ID |
+| Foundation + Part B (registration, audit log, RBAC, password reset, hardening) | Saad Muhammad | 0381969 |
+| Part A (login, TOTP MFA, RS256 tokens, login throttling) | *teammate name* | *ID* |
 
 > **Status:** the Foundation and Part B are finished (registration, audit log, RBAC,
 > password reset, hardening). **Part A** (login, TOTP MFA, RS256 tokens, login throttling)
