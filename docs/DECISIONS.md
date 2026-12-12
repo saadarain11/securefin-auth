@@ -44,6 +44,25 @@ of it as is realistic and records every gap here instead of hiding it.
 | DEC-34 | `PRAGMA foreign_keys=ON` on every SQLite connection (`app/extensions.py`). | SQLite ignores foreign keys and `ON DELETE CASCADE` by default (DEF-006). | T5, T10 |
 | DEC-35 | Host header allow-list `ALLOWED_HOSTS = ("127.0.0.1", "localhost")`, checked in the first `before_request` hook; other hosts get the generic 400 page. Flask's own `TRUSTED_HOSTS` was not used because it breaks `url_for` on the error page. | Defence in depth against Host header injection (DEF-009). Link generation already uses the fixed `PUBLIC_BASE_URL` (DEC-30). In production the list would hold the real domain name. | T7 |
 | DEC-36 | `requirements.txt` pins every runtime package, direct AND indirect, to the exact tested version; `tests/test_requirements.py` keeps it in step with the venv. | Repeatable installs; `pip-audit -r` checks the set we actually run (DEF-008). Hash-pinning (`--require-hashes`) was not added (extra friction for a student prototype). | ASVS 15.1.2 (partial) |
+| DEC-37 | The README is written for **Windows PowerShell** only (`py -3.12`, `.venv\Scripts\Activate.ps1`, `curl.exe`). Flask commands use the form proven in the fresh-clone check (see README). `flask run` stays refused (DEC-33). | CLAUDE.md fixes the OS. A README that was not run is a guess, so it was followed step by step in a new clone in Phase 7. | Q3.3 |
+| DEC-38 | Hand-in files: source zip built with `git archive` (committed files only), and the log exported with `git log --stat --date=iso`. Both are written **outside** the repository folder. `CLAUDE.md`, `.claude/`, `_context/`, `.env`, `certs/` and `instance/` are not committed, so they cannot be in the zip. The zip name keeps the placeholder `GroupNo` until the real group number is known. | `git archive` cannot include untracked or ignored files, which is safer than zipping the folder by hand. | Submission rules |
+| DEC-39 | `docs/ASVS_MAPPING.md` lists only requirements with a named function AND a named, passing test (one row has no test because the feature is absent: 6.4.2). Every ID and level was compared with the official 5.0.0 CSV in Phase 7. Requirements we only partly meet are in the "Not met" table. | The lecturer can follow any row from requirement to code to test. No invented IDs (CLAUDE.md section 3). | Q3.2 |
+| DEC-40 | Part A (login, TOTP, RS256 tokens, refresh rotation, throttling) is **not** implemented here. The interfaces exist and fail closed (`verify_user_mfa` raises, `/dev/login-as` only in development). `HANDOFF.md` has the checklist. Threats T1, T2, T4 and T9 (login) are therefore only supported, not closed. | Work is split between two people (CLAUDE.md section 2). | T1, T2, T4, T9 |
+
+## Which decisions and limits belong to which threat
+
+| Threat (report Table 2.3) | Covered by | Still open |
+|---|---|---|
+| T1 credential stuffing | DEC-02, DEC-04, DEC-17 (policy, Argon2id) | login throttling and MFA: Part A (LIM-01, LIM-04) |
+| T2 MFA bypass | interfaces only (DEC-40) | Part A |
+| T3 account takeover (reset flow) | DEC-12/31/32 (token handling), DEC-30 (256-bit hashed token) | LIM-17 |
+| T4 session token tampering (we cover transport and cookie; tokens are Part A) | DEC-03, DEC-08 (TLS 1.3, `__Host-` cookie) | LIM-06, LIM-12 (Part A tokens) |
+| T5 SQL injection (and mass assignment) | DEC-19, DEC-22, ORM only | - |
+| T6 administrator repudiation | DEC-15, DEC-16, DEC-20, DEC-21, DEC-27 | LIM-02, LIM-14 |
+| T7 user enumeration (and error / version leaks) | DEC-13, DEC-14, DEC-18, DEC-29, DEC-33, DEC-35 | LIM-15, LIM-17 |
+| T8 stolen credential database | DEC-04, DEC-05, DEC-16 | LIM-05 |
+| T9 login and OTP flooding (registration + reset limits here) | DEC-20, DEC-32 (registration + reset limits) | LIM-04, login part: Part A |
+| T10 broken access control | DEC-06, DEC-23 to DEC-26, DEC-28 | LIM-01, LIM-16 (admin MFA: Part A) |
 
 ## Mocks and limitations
 
