@@ -29,6 +29,7 @@
         {% endif %}
       {% else %}
         <a href="{{ url_for('register.register') }}">Register</a>
+        <a href="{{ url_for('reset.request_reset') }}">Forgot password?</a>
         {% if dev_login_enabled %}<a href="{{ url_for('dev.login_as') }}">Dev login</a>{% endif %}
       {% endif %}
     </nav>

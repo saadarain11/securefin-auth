@@ -13,5 +13,6 @@
     <p class="muted">Password: at least 15 characters. A short sentence is fine; spaces are allowed.</p>
     <button type="submit">Register</button>
   </form>
+  <p class="muted"><a href="{{ url_for('reset.request_reset') }}">Forgot your password?</a></p>
 </section>
 {% endblock %}
