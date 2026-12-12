@@ -216,3 +216,123 @@ table, separate from this file.
 
 To start again from zero, stop the server and delete `instance/securefin.db`,
 `instance/demo_credentials.txt` and `instance/mail_outbox/`, then repeat steps 5 and 6.
+
+---
+
+## 8. Demo users, admin and audit commands
+
+All commands are run with the virtual environment active.
+
+| Command | What it does |
+|---|---|
+| `flask --app app seed-demo` | Creates 4 demo users (2 customers, 1 support, 1 admin) with random 24-character passwords. **Development only.** The passwords go to `instance/demo_credentials.txt` and are **never printed**. Refuses to run twice. |
+| `flask --app app create-admin` | The **only** way to create an admin. Prompts for email, full name, phone and a hidden, confirmed password. Same validation and password policy as registration. Writes an `admin.create` audit row. |
+| `flask --app app verify-audit` | Walks the audit-log hash chain. Prints `OK: N audit rows verified. Head hash: ...` or the first broken row (exit code 1). |
+| `flask --app app init-db` | Creates tables and seeds roles and permissions (safe to re-run). |
+
+Try the dev login: open `https://127.0.0.1:5000/dev/login-as`, pick a user and sign in.
+Open `instance/demo_credentials.txt` only if you need the passwords (the dev login does not ask for them).
+
+**Manual checks in the browser**
+
+1. Register a user at `/register`. Register the same email again: you get the same message.
+2. Sign in as `customer1`, open your own `/account/<id>`, then change the id in the address bar: 403.
+3. Sign in as `support1`: a customer account opens with the phone masked; `/admin/users` gives 403.
+4. Sign in as `admin1`: lock a user, change a role, then open `/admin/audit` to see the rows.
+5. Open `/reset/request`, enter a demo email, then open the newest file in `instance/mail_outbox/`
+   and follow the link. Choose a new password of 15 or more characters.
+6. Run `flask --app app verify-audit`.
+
+## 9. Tests and security checks
+
+```powershell
+pytest -q                                   # 349 tests, about one minute
+bandit -r app -ll                           # SAST: no medium or high issues expected
+pip-audit -r requirements.txt               # known-vulnerability scan of pinned packages
+```
+
+The tests include abuse cases: SQL injection strings, mass assignment (`role=admin`), IDOR,
+forced browsing, expired and reused reset tokens, deny by default (every route is walked),
+audit tampering, plaintext never stored, CSRF failures and oversized bodies. Saved results
+from the hardening phase are in `docs/evidence/`. Findings are in `docs/DEFECTS.md`.
+
+## 10. Project structure
+
+```text
+run.py                  start the HTTPS server (python run.py)
+app/
+  __init__.py           app factory (create_app), refuses `flask run`
+  config.py             loads and validates .env (fail closed)
+  models.py             SQLAlchemy models, audit triggers, role seeding
+  cli.py                init-db, seed-demo, create-admin, verify-audit
+  errors.py             generic 400/403/404/405/413/429/500 pages with reference IDs
+  tls.py                TLS 1.3 context (mkcert or adhoc)
+  server.py             request handler that hides Werkzeug/Python versions
+  security/
+    authz.py            @public, @require_permission, deny by default
+    audit.py            append-only audit log with hash chain
+    crypto.py           AES-256-GCM field encryption
+    passwords.py        Argon2id hash / verify / needs_rehash
+    password_policy.py  length, common-password list, optional HIBP
+    reset_tokens.py     256-bit token, SHA-256 at rest, single use
+    headers.py          security headers (written by hand)
+    validators.py       allow-list validation of input
+    identity.py, sessions.py, mfa.py   interfaces for Part A
+  blueprints/           main, register, reset, account, admin, dev (temporary)
+  services/mailer.py    mock e-mail (writes files)
+  templates/, static/   Jinja2 pages (autoescape on) and one CSS file
+data/common_passwords.txt   SecLists top 10,000 (MIT licence)
+scripts/gen_keys.py     creates .env with random keys
+tests/                  pytest suite
+docs/                   ASVS_MAPPING, DECISIONS, DEFECTS, evidence/
+HANDOFF.md              notes for the Part A teammate
+```
+
+## 11. Known limitations
+
+This is a prototype. Every gap between the report and the code is listed, with what
+production would do, in the "Mocks and limitations" table of
+[docs/DECISIONS.md](docs/DECISIONS.md). The main ones:
+
+- **No login yet** (Part A): no sign-in page, no TOTP MFA, no RS256 tokens, no login throttling.
+  The temporary dev login stands in for it and must be deleted when Part A lands.
+- **Mock e-mail:** messages are text files in `instance/mail_outbox/`. No real provider.
+- **Keys in `.env`**, not in a secrets manager (LIM-05).
+- **SQLite and the Werkzeug development server** (LIM-03, LIM-10); rate-limit counters are in
+  memory and reset on restart (LIM-04).
+- **Audit log in the same database:** tamper evidence, not tamper proof (LIM-02, LIM-14).
+- **No WAF, CAPTCHA or SIEM**, no publicly trusted certificate, HSTS has no effect on an IP address.
+
+## 12. Exporting the Git log and the code zip
+
+Run these from the project folder on the `main` branch, after all pull requests are merged.
+Both files are written one folder **above** the project so they are not mixed with the code.
+
+```powershell
+git log --stat --date=iso > ..\gitlog.txt
+git archive --format=zip --output=..\ITS68504_A2_GroupNo_Code.zip main
+```
+
+`git archive` packs only committed files, so `.env`, `instance/`, `certs/`, `_context/`,
+`.venv/` and the local-only notes can never be inside. Replace `GroupNo` with your group number.
+Check the zip before you submit it:
+
+```powershell
+tar -tf ..\ITS68504_A2_GroupNo_Code.zip | Select-String "\.env$|instance/|certs/|_context|CLAUDE|\.claude|\.venv"
+```
+
+This must print nothing (`.env.example` is expected and is not matched).
+
+## 13. Documents in `docs/`
+
+| File | Content |
+|---|---|
+| [docs/ASVS_MAPPING.md](docs/ASVS_MAPPING.md) | ASVS 5.0.0 requirement, code, test and threat for each row |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Design decisions (DEC-xx), mocks and limitations (LIM-xx), threat index |
+| [docs/DEFECTS.md](docs/DEFECTS.md) | Defects found by tests, tools and review, and the tool runs (feeds Q4.3) |
+| [docs/evidence/](docs/evidence/) | Saved Bandit, pip-audit and pytest output |
+| [HANDOFF.md](HANDOFF.md) | Interfaces and checklist for Part A |
+
+**Credits.** Common-password list: SecLists `10k-most-common.txt` by Daniel Miessler et al.
+(MIT licence), https://github.com/danielmiessler/SecLists. Standard: OWASP Application
+Security Verification Standard 5.0.0.
