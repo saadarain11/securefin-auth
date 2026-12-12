@@ -108,7 +108,7 @@ def _set_locked(user_id: int, locked: bool):
         db.session.commit()
     audit_log(action, "success", actor_id=actor.id, target_type="user",
               target_id=target.id,
-              details={"before": {"is_locked": before}, "after": {"is_locked": locked}})
+              details={"field": "is_locked", "before": before, "after": locked})
     flash("User locked." if locked else "User unlocked.", "info")
     return redirect(url_for("admin.users"), code=303)
 
@@ -152,7 +152,7 @@ def change_role(user_id: int):
     db.session.commit()
     audit_log("user.role_change", "success", actor_id=actor.id, target_type="user",
               target_id=target.id,
-              details={"before": {"role": old_name}, "after": {"role": new_role.name}})
+              details={"field": "role", "before": old_name, "after": new_role.name})
     flash("Role updated.", "info")
     return redirect(url_for("admin.users"), code=303)
 
