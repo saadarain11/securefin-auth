@@ -1,0 +1,73 @@
+# OWASP ASVS 5.0.0 mapping
+
+IDs are copied from the official CSV
+(`OWASP_Application_Security_Verification_Standard_5.0.0_en.csv`, tag v5.0.0).
+Requirement text is a short paraphrase. "Phase" says when the row became true.
+Threat IDs (T1-T10) come from the group report, Table 2.3.
+
+## Met
+
+| ASVS ID | Level | Requirement (paraphrase) | Where (file:function) | Test | Threat | Phase |
+|---|---|---|---|---|---|---|
+| v5.0.0-1.2.4 | L1 | Database queries use parameterised queries / an ORM | `app/models.py` (ORM only); `app/security/authz.py:user_has_permission` | `tests/test_crypto.py::test_personal_data_is_not_stored_in_plaintext` (bound `text()` params); SQLi abuse tests added in Phase 3 | T5 | 1 |
+| v5.0.0-1.2.1 | L1 | Output encoding fits the context (HTML) | Jinja2 autoescape; no `|safe` / `Markup` anywhere | Phase 3 XSS test | T5 | 1 |
+| v5.0.0-3.3.1 | L1 | Cookies have `Secure` and the `__Host-`/`__Secure-` prefix | `app/config.py:flask_config` | `tests/test_headers.py::test_session_cookie_flags` | T4 | 1 |
+| v5.0.0-3.3.2 | L2 | Cookie `SameSite` set for its purpose | `app/config.py:flask_config` (Strict) | `tests/test_headers.py::test_session_cookie_flags` | T4 | 1 |
+| v5.0.0-3.3.4 | L2 | Session cookie is `HttpOnly` | `app/config.py:flask_config` | `tests/test_headers.py::test_session_cookie_flags` | T4 | 1 |
+| v5.0.0-3.4.1 | L1 | HSTS header, max-age at least 1 year | `app/security/headers.py` | `tests/test_headers.py::test_security_headers_on_pages_and_error_pages` | T4 | 1 |
+| v5.0.0-3.4.3 | L2 | Content-Security-Policy header | `app/security/headers.py` | same | T5 | 1 |
+| v5.0.0-3.4.4 | L2 | `X-Content-Type-Options: nosniff` on all responses | `app/security/headers.py` | same + static file test | - | 1 |
+| v5.0.0-3.4.5 | L2 | Referrer policy stops leaks to third parties | `app/security/headers.py` (`same-origin`, see DEC-07) | same | T3 | 1 |
+| v5.0.0-3.4.6 | L2 | CSP `frame-ancestors` on every response | `app/security/headers.py` | same | - | 1 |
+| v5.0.0-3.4.8 | L3 | `Cross-Origin-Opener-Policy: same-origin` | `app/security/headers.py` | same | - | 1 |
+| v5.0.0-3.5.1 | L1 | Cross-origin requests to sensitive functions are validated | Flask-WTF CSRF token + Referer check (`app/config.py`) | `tests/test_dev_login.py::test_post_without_csrf_token_is_rejected`, `::test_cross_site_referer_is_rejected` | T10 | 1 |
+| v5.0.0-8.2.1 | L1 | Function-level access only with explicit permission | `app/security/authz.py:enforce_access_policy` | `tests/test_authz.py::test_every_real_endpoint_is_marked`, `::test_unmarked_endpoint_is_denied_even_for_admin`, `::test_user_without_permission_gets_403` | T10 | 1 |
+| v5.0.0-8.3.1 | L1 | Authorisation enforced on a trusted server layer | `app/security/authz.py:user_has_permission` (DB lookup per request) | `tests/test_authz.py::test_permission_comes_from_the_database_on_every_request`, `::test_client_cannot_grant_itself_a_permission` | T10 | 1 |
+| v5.0.0-11.2.1 | L2 | Industry-validated crypto implementations | `cryptography` (AESGCM), `argon2-cffi` | `tests/test_crypto.py`, `tests/test_passwords.py` | T8 | 1 |
+| v5.0.0-11.3.2 | L1 | Only approved ciphers and modes (AES-GCM) | `app/security/crypto.py:encrypt_field` | `tests/test_crypto.py::test_round_trip_including_unicode` | T8 | 1 |
+| v5.0.0-11.3.3 | L2 | Encrypted data protected against modification (authenticated encryption) | `app/security/crypto.py:decrypt_field` | `tests/test_crypto.py::test_tampered_ciphertext_is_rejected`, `::test_ciphertext_moved_elsewhere_fails_to_decrypt` | T8 | 1 |
+| v5.0.0-11.4.2 | L2 | Passwords stored with an approved, tuned password hashing function | `app/security/passwords.py:hash_password` | `tests/test_passwords.py::test_hash_is_argon2id_with_expected_parameters` | T8 | 1 |
+| v5.0.0-6.2.8 | L1 | Password verified exactly as received (no truncation or case change) | `app/security/passwords.py:verify` | `tests/test_passwords.py::test_verify_accepts_only_the_exact_password` | T1 | 1 |
+| v5.0.0-12.1.1 | L1 | Only recent TLS versions enabled | `app/tls.py:build_ssl_context` (TLS 1.3 minimum) | `tests/test_cli_and_tooling.py::test_tls_context_requires_tls_1_3` + curl check | T4 | 1 |
+| v5.0.0-13.4.2 | L2 | Debug modes disabled | `app/__init__.py:create_app`, `run.py` (`debug=False`, `use_debugger=False`) | `tests/test_config.py::test_debug_can_never_be_switched_on` | T7 | 1 |
+| v5.0.0-14.3.2 | L2 | `Cache-Control: no-store` for sensitive data | `app/security/headers.py:apply_security_headers` | `tests/test_headers.py::test_security_headers_on_pages_and_error_pages` | T7 | 1 |
+| v5.0.0-16.2.2 | L2 | Log timestamps in UTC | `app/logging_setup.py:_make_formatter` | `tests/test_logging.py::test_written_log_line_is_sanitized_and_utc` | T6 | 1 |
+| v5.0.0-16.3.2 | L2 | Failed authorisation attempts are logged | `app/security/authz.py:_deny` (app log now; audit log in Phase 2) | `tests/test_authz.py::test_denials_are_logged` | T6, T10 | 1 |
+| v5.0.0-16.4.1 | L2 | Logging encodes data to stop log injection | `app/logging_setup.py:sanitize_log_text` | `tests/test_logging.py::test_crlf_injection_cannot_forge_a_new_line` | T6 | 1 |
+| v5.0.0-16.5.1 | L2 | Generic error message; no stack traces, queries or secrets | `app/errors.py` | `tests/test_errors.py` (all) | T7 | 1 |
+| v5.0.0-16.5.3 | L2 | Fails securely on exceptions (no fail-open) | `app/errors.py:handle_unexpected_error` (rollback); `app/security/mfa.py` (stub raises) | `tests/test_errors.py::test_500_is_generic_and_full_detail_is_logged_under_same_reference`, `tests/test_part_a_interfaces.py::test_mfa_stub_fails_closed` | T3, T7 | 1 |
+| v5.0.0-16.5.4 | L3 | A last-resort handler catches all unhandled exceptions | `app/errors.py:init_error_handlers` (`Exception` handler) | `tests/test_errors.py::test_500_is_generic_and_full_detail_is_logged_under_same_reference` | T7 | 1 |
+
+## Planned (later phases)
+
+| ASVS ID | Requirement (paraphrase) | Phase |
+|---|---|---|
+| v5.0.0-16.4.2 | Logs cannot be modified (append-only triggers + hash chain) | 2 |
+| v5.0.0-16.2.1 | Each log entry has who / what / when / where | 2 |
+| v5.0.0-16.2.5 | Sensitive data never logged | 2 |
+| v5.0.0-16.3.3 | Security events and bypass attempts logged | 2 |
+| v5.0.0-2.2.1 | Allow-list input validation | 3 |
+| v5.0.0-15.3.3 | Mass-assignment protection | 3 |
+| v5.0.0-6.2.1 / 6.2.9 | Minimum length (15) / at least 64 allowed | 3 |
+| v5.0.0-6.2.4 | Check against the top 3,000+ common passwords | 3 |
+| v5.0.0-6.2.5 | No composition rules | 3 |
+| v5.0.0-6.3.8 | No user enumeration (registration, reset) | 3, 5 |
+| v5.0.0-2.4.1 | Anti-automation (rate limits) | 3, 5 |
+| v5.0.0-8.2.2 | Data-level access / IDOR | 4 |
+| v5.0.0-7.4.2 | Sessions ended when an account is disabled | 4 |
+| v5.0.0-11.5.1 | CSPRNG with at least 128 bits for reset tokens | 5 |
+| v5.0.0-6.4.3 | Reset does not bypass MFA | 5 |
+| v5.0.0-6.3.7 | User notified after a credential reset | 5 |
+| v5.0.0-7.4.3 | Sessions ended after a password reset | 5 |
+| v5.0.0-6.4.2 | No secret questions or password hints | 5 |
+
+## Not met / partly met (see docs/DECISIONS.md)
+
+| ASVS ID | Why | Ref |
+|---|---|---|
+| v5.0.0-13.3.1 | No secrets manager; keys in `.env` | LIM-05 |
+| v5.0.0-12.2.2 | No publicly trusted certificate | LIM-06 |
+| v5.0.0-16.4.3 | Logs not shipped to a separate system | LIM-02 |
+| v5.0.0-7.4.1 | Dev-login session is a client-side cookie (token_version check only) | LIM-12 |
+| v5.0.0-6.2.12 | Breached-password check only when `HIBP_CHECK=1` | LIM-13 |
+| v5.0.0-14.2.1 | Reset token is in the e-mailed URL (mitigated by DEC-12) | DEC-12 |

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}SecureFin{% endblock %} - SecureFin</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  {% if dev_login_enabled %}
+  <div class="dev-banner" role="alert">
+    DEV LOGIN ENABLED - authentication is bypassed. Never use this setting for a scan or a demo to others.
+  </div>
+  {% endif %}
+
+  <header class="site-header">
+    <a class="brand" href="{{ url_for('main.index') }}">SecureFin</a>
+    <nav>
+      {% if current_user %}
+        <span class="who">Signed in as {{ current_user.email }} ({{ current_user.role.name }})</span>
+        {% if dev_login_enabled %}
+        <form method="post" action="{{ url_for('dev.logout') }}" class="inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="link-button">Sign out</button>
+        </form>
+        {% endif %}
+      {% elif dev_login_enabled %}
+        <a href="{{ url_for('dev.login_as') }}">Dev login</a>
+      {% endif %}
+    </nav>
+  </header>
+
+  <main>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <p class="flash flash-{{ category }}">{{ message }}</p>
+      {% endfor %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">SecureFin authentication prototype (ITS68504)</footer>
+</body>
+</html>

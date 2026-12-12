@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Home{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>SecureFin customer portal</h1>
+  <p>This is the User Authentication &amp; Authorisation module prototype.</p>
+  {% if current_user %}
+    <p>You are signed in as <strong>{{ current_user.email }}</strong>
+       with the <strong>{{ current_user.role.name }}</strong> role.</p>
+  {% else %}
+    <p>You are not signed in.</p>
+  {% endif %}
+  <p class="muted">Registration, account pages, admin pages and password reset are added in later phases.
+     Sign-in with MFA is built by Part A.</p>
+</section>
+{% endblock %}

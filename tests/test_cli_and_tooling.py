@@ -1,0 +1,76 @@
+"""CLI commands, TLS context, key generation script."""
+
+import ssl
+from pathlib import Path
+
+from app.extensions import db
+from app.models import ROLE_PERMISSIONS, Role, User
+from app.security import passwords
+from app.tls import build_ssl_context
+from scripts import gen_keys
+
+
+def test_init_db_seeds_least_privilege_roles(app):
+    result = app.test_cli_runner().invoke(args=["init-db"])
+    assert result.exit_code == 0
+    with app.app_context():
+        roles = {r.name: {p.name for p in r.permissions}
+                 for r in db.session.execute(db.select(Role)).scalars()}
+    assert roles == {
+        "customer": {"profile:read_own", "profile:update_own"},
+        "support": {"customer:read_limited"},
+        "admin": {"users:read", "users:lock", "roles:assign", "audit:read"},
+    }
+    assert set(roles) == set(ROLE_PERMISSIONS)
+
+
+def test_seed_demo_writes_passwords_to_file_only(app):
+    result = app.test_cli_runner().invoke(args=["seed-demo"])
+    assert result.exit_code == 0, result.output
+    cred_file = Path(app.instance_path) / "demo_credentials.txt"
+    lines = [l.split() for l in cred_file.read_text().splitlines() if "@demo." in l]
+    assert len(lines) == 4
+    with app.app_context():
+        for role, email, password in lines:
+            assert password not in result.output  # never printed
+            assert len(password) >= 15
+            user = db.session.execute(db.select(User).filter_by(email=email)).scalar_one()
+            assert user.role.name == role
+            assert passwords.verify(user.password_hash, password)
+    # running it twice is refused instead of silently changing passwords
+    assert app.test_cli_runner().invoke(args=["seed-demo"]).exit_code != 0
+
+
+def test_seed_demo_refused_in_production(make_app):
+    app = make_app({"APP_ENV": "production"})
+    result = app.test_cli_runner().invoke(args=["seed-demo"])
+    assert result.exit_code != 0
+    assert "only allowed when APP_ENV=development" in result.output
+
+
+def test_tls_context_requires_tls_1_3(tmp_path):
+    context, source = build_ssl_context(cert_dir=tmp_path)  # no certs -> adhoc
+    assert context.minimum_version == ssl.TLSVersion.TLSv1_3
+    assert "adhoc" in source
+
+
+def test_gen_keys_creates_env_once_and_never_prints_keys(tmp_path, monkeypatch, capsys):
+    target = tmp_path / ".env"
+    monkeypatch.setattr(gen_keys, "ENV_PATH", target)
+
+    assert gen_keys.main([]) == 0
+    first = target.read_text()
+    printed = capsys.readouterr().out
+    values = dict(line.split("=", 1) for line in first.splitlines()
+                  if "=" in line and not line.startswith("#"))
+    assert values["SECRET_KEY"] not in printed
+    assert values["DATA_ENCRYPTION_KEY"] not in printed
+    assert values["ENABLE_DEV_LOGIN"] == "0"
+
+    # the generated file passes the app's own validation
+    from app.config import load_settings
+    load_settings(values)
+
+    # second run must not overwrite
+    assert gen_keys.main(["--enable-dev-login"]) == 0
+    assert target.read_text() == first
