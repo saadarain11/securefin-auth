@@ -9,8 +9,8 @@ Threat IDs (T1-T10) come from the group report, Table 2.3.
 
 | ASVS ID | Level | Requirement (paraphrase) | Where (file:function) | Test | Threat | Phase |
 |---|---|---|---|---|---|---|
-| v5.0.0-1.2.4 | L1 | Database queries use parameterised queries / an ORM | `app/models.py` (ORM only); `app/security/authz.py:user_has_permission` | `tests/test_crypto.py::test_personal_data_is_not_stored_in_plaintext` (bound `text()` params); SQLi abuse tests added in Phase 3 | T5 | 1 |
-| v5.0.0-1.2.1 | L1 | Output encoding fits the context (HTML) | Jinja2 autoescape; no `|safe` / `Markup` anywhere | Phase 3 XSS test | T5 | 1 |
+| v5.0.0-1.2.4 | L1 | Database queries use parameterised queries / an ORM | `app/models.py` (ORM only); `app/security/authz.py:user_has_permission` | `tests/test_crypto.py::test_personal_data_is_not_stored_in_plaintext` (bound `text()` params); `tests/test_registration.py::test_sql_injection_strings_in_every_field_are_harmless` | T5 | 1, 3 |
+| v5.0.0-1.2.1 | L1 | Output encoding fits the context (HTML) | Jinja2 autoescape; no `|safe` / `Markup` anywhere | `tests/test_registration.py::test_script_in_a_field_is_never_echoed_unescaped` | T5 | 1, 3 |
 | v5.0.0-3.3.1 | L1 | Cookies have `Secure` and the `__Host-`/`__Secure-` prefix | `app/config.py:flask_config` | `tests/test_headers.py::test_session_cookie_flags` | T4 | 1 |
 | v5.0.0-3.3.2 | L2 | Cookie `SameSite` set for its purpose | `app/config.py:flask_config` (Strict) | `tests/test_headers.py::test_session_cookie_flags` | T4 | 1 |
 | v5.0.0-3.3.4 | L2 | Session cookie is `HttpOnly` | `app/config.py:flask_config` | `tests/test_headers.py::test_session_cookie_flags` | T4 | 1 |
@@ -39,20 +39,26 @@ Threat IDs (T1-T10) come from the group report, Table 2.3.
 | v5.0.0-16.5.4 | L3 | A last-resort handler catches all unhandled exceptions | `app/errors.py:init_error_handlers` (`Exception` handler) | `tests/test_errors.py::test_500_is_generic_and_full_detail_is_logged_under_same_reference` | T7 | 1 |
 | v5.0.0-16.2.1 | L2 | Each log entry has when / where / who / what | `app/security/audit.py:audit_log` (UTC time, IP, request ID, actor, action, target) | `tests/test_audit.py::test_row_records_who_what_when_where`, `::test_request_ip_and_id_are_recorded` | T6 | 2 |
 | v5.0.0-16.2.5 | L2 | Credentials and secrets are never logged | `app/security/audit.py:_clean_details` (secret-named keys redacted), log filter for `/reset/<token>` | `tests/test_audit.py::test_secret_looking_detail_keys_are_redacted`, `::test_no_password_text_reaches_the_audit_table` | T6, T8 | 2 |
-| v5.0.0-16.3.3 | L2 | Security events and bypass attempts are logged | `app/security/authz.py:_deny`, `app/blueprints/dev/routes.py` (dev login/logout/refused) | `tests/test_audit.py::test_unmarked_endpoint_denial_is_audited`, `::test_dev_login_success_and_logout_are_audited` | T6, T10 | 2 |
+| v5.0.0-16.3.3 | L2 | Security events and bypass attempts are logged | `app/security/authz.py:_deny`, `app/blueprints/dev/routes.py` (dev login/logout/refused); `app/blueprints/register/routes.py:_audit` (`register` events); `app/errors.py:_audit_security_event` (`rate_limit.exceeded`, `csrf.failed`) | `tests/test_audit.py::test_unmarked_endpoint_denial_is_audited`, `::test_dev_login_success_and_logout_are_audited` | T6, T9, T10 | 2, 3 |
 | v5.0.0-16.4.2 | L2 | Logs cannot be modified | SQLite append-only triggers (`app/models.py`) + SHA-256 hash chain, `flask verify-audit` (`app/cli.py`). *Partly:* "protected from unauthorized access" arrives with the admin audit page (`audit:read`, Phase 4) | `tests/test_audit.py::test_update_is_refused_by_trigger`, `::test_delete_is_refused_by_trigger`, `::test_modified_row_is_detected_and_named`, `::test_deleted_middle_row_is_detected` | T6 | 2 |
+| v5.0.0-2.1.1 | L1 | Input validation rules are documented | `app/security/validators.py` (rule table in the module docstring), DEC-17, DEC-22 | `tests/test_validators.py` | T5 | 3 |
+| v5.0.0-2.2.1 | L1 | Input validated against an allow-list of patterns and ranges | `app/security/validators.py`, `app/blueprints/register/routes.py:RegistrationForm` | `tests/test_registration.py::test_allow_list_rejects_bad_fields`, `tests/test_validators.py` | T5 | 3 |
+| v5.0.0-2.2.2 | L1 | Validation enforced on the server | same (server-side form validation; `maxlength` in HTML is only a hint) | `tests/test_registration.py::test_allow_list_rejects_bad_fields` (posts straight to the server) | T5 | 3 |
+| v5.0.0-2.4.1 | L2 | Anti-automation on costly functions | `app/blueprints/register/routes.py:register` (`10 per hour` per IP) | `tests/test_registration.py::test_eleventh_registration_post_in_an_hour_gets_generic_429` | T9 | 3 |
+| v5.0.0-6.2.1 | L1 | Password at least 8 (15 recommended) characters | `app/security/password_policy.py:validate_password` (15) | `tests/test_password_policy.py::test_too_short_and_too_long_are_rejected`, `tests/test_registration.py::test_weak_or_invalid_password_is_rejected` | T1 | 3 |
+| v5.0.0-6.2.7 | L1 | Paste, browser helpers and password managers are allowed | `app/templates/register/form.html`, `RegistrationForm` (`autocomplete="new-password"`, no `onpaste`) | `tests/test_registration.py::test_register_page_loads_with_csrf_and_password_manager_friendly_fields` | T1 | 3 |
+| v5.0.0-6.2.4 | L1 | Passwords checked against at least the top 3,000 common passwords | `app/security/password_policy.py:is_common_password` + `data/common_passwords.txt` (10k) | `tests/test_password_policy.py::test_common_password_list_is_loaded_and_case_insensitive`, `tests/test_registration.py::test_common_password_is_rejected` | T1 | 3 |
+| v5.0.0-6.2.5 | L1 | Any password composition allowed | `app/security/password_policy.py` (length and lists only) | `tests/test_password_policy.py::test_no_composition_rules_spaces_unicode_emoji_ok` | T1 | 3 |
+| v5.0.0-6.2.9 | L2 | Passwords of at least 64 characters allowed (max 128) | `app/security/password_policy.py` | `tests/test_password_policy.py::test_64_plus_characters_are_allowed`, `tests/test_registration.py::test_unicode_name_and_long_passphrase_are_accepted` | T1 | 3 |
+| v5.0.0-6.3.8 | L3 | Registration does not reveal whether an account exists | `app/blueprints/register/routes.py:register` (same redirect, page and work), DEC-18 | `tests/test_registration.py::test_duplicate_email_gets_an_identical_response`, `::test_duplicate_with_different_case_and_password_is_still_generic` | T7 | 3 |
+| v5.0.0-15.3.3 | L2 | Mass-assignment protection (allowed fields per action) | `app/blueprints/register/routes.py:RegistrationForm`, `_create_user` (constant role), DEC-19 | `tests/test_registration.py::test_role_admin_in_the_request_is_ignored` | T5 | 3 |
 
 ## Planned (later phases)
 
 | ASVS ID | Requirement (paraphrase) | Phase |
 |---|---|---|
-| v5.0.0-2.2.1 | Allow-list input validation | 3 |
-| v5.0.0-15.3.3 | Mass-assignment protection | 3 |
-| v5.0.0-6.2.1 / 6.2.9 | Minimum length (15) / at least 64 allowed | 3 |
-| v5.0.0-6.2.4 | Check against the top 3,000+ common passwords | 3 |
-| v5.0.0-6.2.5 | No composition rules | 3 |
-| v5.0.0-6.3.8 | No user enumeration (registration, reset) | 3, 5 |
-| v5.0.0-2.4.1 | Anti-automation (rate limits) | 3, 5 |
+| v5.0.0-6.3.8 | No user enumeration: the reset page (registration part is met) | 5 |
+| v5.0.0-2.4.1 | Anti-automation on the reset page (registration part is met) | 5 |
 | v5.0.0-8.2.2 | Data-level access / IDOR | 4 |
 | v5.0.0-7.4.2 | Sessions ended when an account is disabled | 4 |
 | v5.0.0-11.5.1 | CSPRNG with at least 128 bits for reset tokens | 5 |
@@ -69,5 +75,5 @@ Threat IDs (T1-T10) come from the group report, Table 2.3.
 | v5.0.0-12.2.2 | No publicly trusted certificate | LIM-06 |
 | v5.0.0-16.4.3 | Logs not shipped to a separate system | LIM-02 |
 | v5.0.0-7.4.1 | Dev-login session is a client-side cookie (token_version check only) | LIM-12 |
-| v5.0.0-6.2.12 | Breached-password check only when `HIBP_CHECK=1` | LIM-13 |
+| v5.0.0-6.2.12 | Breached-password check only when `HIBP_CHECK=1` (code and tests exist) | LIM-13, DEC-17 |
 | v5.0.0-14.2.1 | Reset token is in the e-mailed URL (mitigated by DEC-12) | DEC-12 |
