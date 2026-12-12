@@ -17,6 +17,9 @@
     <a class="brand" href="{{ url_for('main.index') }}">SecureFin</a>
     <nav>
       {% if current_user %}
+        {% if can('profile:read_own') %}<a href="{{ url_for('account.view_account', user_id=current_user.id) }}">My account</a>{% endif %}
+        {% if can('users:read') %}<a href="{{ url_for('admin.users') }}">Users</a>{% endif %}
+        {% if can('audit:read') %}<a href="{{ url_for('admin.audit') }}">Audit log</a>{% endif %}
         <span class="who">Signed in as {{ current_user.email }} ({{ current_user.role.name }})</span>
         {% if dev_login_enabled %}
         <form method="post" action="{{ url_for('dev.logout') }}" class="inline">

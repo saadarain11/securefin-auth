@@ -1,0 +1,7 @@
+{% macro pager(page, endpoint) %}
+<p class="pager">
+  {% if page.has_prev %}<a href="{{ url_for(endpoint, page=page.prev_num) }}">&laquo; Newer / previous</a>{% endif %}
+  Page {{ page.page }} of {{ page.pages or 1 }} ({{ page.total }} rows)
+  {% if page.has_next %}<a href="{{ url_for(endpoint, page=page.next_num) }}">Next &raquo;</a>{% endif %}
+</p>
+{% endmacro %}

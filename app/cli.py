@@ -6,7 +6,7 @@
 
     flask verify-audit  walk the audit-log hash chain; exit code 1 if it is broken
 
-A later phase adds: flask create-admin.
+    flask create-admin  the ONLY way to create an admin (never through the web)
 """
 
 from __future__ import annotations
@@ -21,8 +21,17 @@ from flask.cli import with_appcontext
 
 from app.extensions import db
 from app.models import Role, User, seed_roles
-from app.security.audit import verify_chain
+from sqlalchemy.exc import IntegrityError
+
+from app.security.audit import audit_log, verify_chain
+from app.security.password_policy import validate_password
 from app.security.passwords import hash_password
+from app.security.validators import (
+    InputError,
+    normalize_email,
+    normalize_full_name,
+    normalize_phone,
+)
 
 DEMO_USERS = [
     # (email, role, full name, phone)
@@ -101,7 +110,47 @@ def verify_audit_command() -> None:
     raise SystemExit(1)
 
 
+def _validated(normalizer, value: str) -> str:
+    try:
+        return normalizer(value)
+    except InputError as error:
+        raise click.ClickException(str(error)) from None
+
+
+@click.command("create-admin")
+@click.option("--email", prompt=True)
+@click.option("--full-name", prompt=True)
+@click.option("--phone", prompt=True)
+@click.password_option(confirmation_prompt=True, help="Typed hidden; never echoed or logged.")
+@with_appcontext
+def create_admin_command(email: str, full_name: str, phone: str, password: str) -> None:
+    """Create an admin account. Same validation and password policy as registration."""
+    email = _validated(normalize_email, email)
+    full_name = _validated(normalize_full_name, full_name)
+    phone = _validated(normalize_phone, phone)
+    problems = validate_password(password, email, check_hibp=current_app.config["HIBP_CHECK"])
+    if problems:
+        raise click.ClickException(" ".join(problems))
+
+    seed_roles()
+    role = db.session.execute(db.select(Role).filter_by(name="admin")).scalar_one()
+    user = User(email=email, password_hash=hash_password(password), role=role)
+    try:
+        db.session.add(user)
+        db.session.flush()  # row id is the encryption AAD
+        user.set_personal_data(full_name, phone)
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        raise click.ClickException("That email address is already registered.") from None
+
+    audit_log("admin.create", "success", target_type="user", target_id=user.id,
+              details={"via": "cli"})
+    click.echo(f"Admin created (user id {user.id}).")
+
+
 def register_cli(app: Flask) -> None:
     app.cli.add_command(init_db_command)
     app.cli.add_command(seed_demo_command)
     app.cli.add_command(verify_audit_command)
+    app.cli.add_command(create_admin_command)

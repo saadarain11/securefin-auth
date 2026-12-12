@@ -40,6 +40,7 @@ log = logging.getLogger("app.security.authz")
 
 PUBLIC_ATTR = "_authz_public"
 PERMISSION_ATTR = "_authz_permission"
+ANY_PERMISSION_ATTR = "_authz_any_permission"
 # Endpoints that are not our views: Flask's static file handler only.
 EXEMPT_ENDPOINTS = frozenset({"static"})
 
@@ -62,6 +63,20 @@ def require_permission(permission: str) -> Callable[[Callable], Callable]:
     return decorator
 
 
+def require_any_permission(*permissions: str) -> Callable[[Callable], Callable]:
+    """Mark a view as open to a signed-in, unlocked user holding AT LEAST ONE of
+    ``permissions``. The view must then do its own finer check (for example
+    ownership) and call ``deny()`` when that fails."""
+    if len(permissions) < 2 or any(":" not in p for p in permissions):
+        raise ValueError("give two or more permissions like 'resource:action'")
+
+    def decorator(view: Callable) -> Callable:
+        setattr(view, ANY_PERMISSION_ATTR, tuple(permissions))
+        return view
+
+    return decorator
+
+
 def access_marker(view: Callable | None) -> str | None:
     """Return "public", "perm:<name>" or None. Used by the url_map test."""
     if view is None:
@@ -71,6 +86,9 @@ def access_marker(view: Callable | None) -> str | None:
     permission = getattr(view, PERMISSION_ATTR, None)
     if permission:
         return f"perm:{permission}"
+    any_of = getattr(view, ANY_PERMISSION_ATTR, None)
+    if any_of:
+        return "any:" + "|".join(any_of)
     return None
 
 
@@ -87,7 +105,8 @@ def user_has_permission(user: User, permission: str) -> bool:
     return db.session.execute(stmt).first() is not None
 
 
-def _deny(status: int, reason: str, permission: str | None = None) -> None:
+def deny(status: int, reason: str, permission: str | None = None) -> None:
+    """Log, audit and abort. Views call this for their own checks (ownership)."""
     user = get_current_user()
     log.warning(
         "access_denied status=%s reason=%s endpoint=%s method=%s path=%s user_id=%s "
@@ -132,19 +151,31 @@ def enforce_access_policy() -> None:
     view = current_app.view_functions.get(endpoint)
     marker = access_marker(view)
     if marker is None:
-        _deny(403, "endpoint_not_marked")  # deny by default
+        deny(403, "endpoint_not_marked")  # deny by default
     if marker == "public":
         return
 
-    permission = marker.removeprefix("perm:")
+    if marker.startswith("any:"):
+        permissions = marker.removeprefix("any:").split("|")
+    else:
+        permissions = [marker.removeprefix("perm:")]
+    label = " or ".join(permissions)
     user = get_current_user()
     if user is None:
-        _deny(401, "not_authenticated", permission)
+        deny(401, "not_authenticated", label)
     if user.is_locked:
-        _deny(403, "account_locked", permission)
-    if not user_has_permission(user, permission):
-        _deny(403, "missing_permission", permission)
+        deny(403, "account_locked", label)
+    if not any(user_has_permission(user, p) for p in permissions):
+        deny(403, "missing_permission", label)
+
+
+def can(permission: str) -> bool:
+    """True if the current user holds ``permission`` (read from the DB).
+    Templates use this to HIDE links; hiding is cosmetic, the server still checks."""
+    user = get_current_user()
+    return user is not None and not user.is_locked and user_has_permission(user, permission)
 
 
 def init_authz(app: Flask) -> None:
     app.before_request(enforce_access_policy)
+    app.context_processor(lambda: {"can": can})

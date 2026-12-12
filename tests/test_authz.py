@@ -107,3 +107,32 @@ def test_denials_are_logged(authz_app, caplog):
 def test_permission_name_must_be_resource_action():
     with pytest.raises(ValueError):
         require_permission("admin")
+
+
+EXPECTED_PUBLIC = {
+    "main.index", "register.register", "register.submitted", "dev.login_as", "dev.logout",
+}
+EXPECTED_PROTECTED = {
+    "account.view_account": "any:profile:read_own|customer:read_limited",
+    "admin.users": "perm:users:read",
+    "admin.lock_user": "perm:users:lock",
+    "admin.unlock_user": "perm:users:lock",
+    "admin.change_role": "perm:roles:assign",
+    "admin.audit": "perm:audit:read",
+}
+
+
+def test_public_endpoints_are_exactly_the_expected_list(make_app):
+    """A new @public page must be a conscious decision: it has to be added here."""
+    app = make_app({"ENABLE_DEV_LOGIN": "1"})
+    markers = {r.endpoint: access_marker(app.view_functions[r.endpoint])
+               for r in app.url_map.iter_rules() if r.endpoint != "static"}
+    assert {e for e, m in markers.items() if m == "public"} == EXPECTED_PUBLIC
+    assert {e: m for e, m in markers.items() if m != "public"} == EXPECTED_PROTECTED
+
+
+def test_state_changing_routes_accept_post_only(make_app):
+    app = make_app({"ENABLE_DEV_LOGIN": "1"})
+    for rule in app.url_map.iter_rules():
+        if rule.endpoint.startswith("admin.") and rule.endpoint not in ("admin.users", "admin.audit"):
+            assert rule.methods - {"OPTIONS"} == {"POST"}, rule.endpoint
