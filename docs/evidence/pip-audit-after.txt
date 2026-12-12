@@ -1,0 +1,7 @@
+# pip-audit -r requirements.txt  (2026-12-12T18:26:53Z)
+No known vulnerabilities found
+exit=0
+
+# pip-audit (packages installed in .venv)
+No known vulnerabilities found
+exit=0

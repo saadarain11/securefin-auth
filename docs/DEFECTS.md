@@ -28,3 +28,11 @@ Every real finding from tests, Bandit, pip-audit, ZAP or manual checks goes here
 | 2026-12-13 | 4 RBAC | `pytest -q` | 279 passed |
 | 2026-12-13 | 4 RBAC | `bandit -r app -ll` | No medium/high issues |
 | 2026-12-13 | 4 RBAC | `pip-audit -r requirements.txt` | No known vulnerabilities found |
+| 2026-12-12 | 6 Hardening (before) | `bandit -r app -f txt` | No issues identified (2,107 LOC) — `docs/evidence/bandit-before.txt` |
+| 2026-12-12 | 6 Hardening (before) | `pip-audit -r requirements.txt` + `pip-audit` (venv) | No known vulnerabilities found — `docs/evidence/pip-audit-before.txt` |
+| 2026-12-12 | 6 Hardening (before) | `pytest -q` | 318 passed — `docs/evidence/pytest-before.txt` |
+| 2026-12-12 | 6 Hardening | Manual review vs CLAUDE.md section 4 | 6 defects found (DEF-004 to DEF-009); the tools found none of them |
+| 2026-12-12 | 6 Hardening (after) | `bandit -r app -f txt` | No issues identified (2,163 LOC) — `docs/evidence/bandit-after.txt` |
+| 2026-12-12 | 6 Hardening (after) | `pip-audit -r requirements.txt` + `pip-audit` (venv) | No known vulnerabilities found — `docs/evidence/pip-audit-after.txt` |
+| 2026-12-12 | 6 Hardening (after) | `pytest -q` | 349 passed — `docs/evidence/pytest-after.txt` |
+| 2026-12-12 | 6 Hardening (after) | Live checks on `python run.py` with curl | `Host: evil.example` → 400 (with CSP); with `ENABLE_DEV_LOGIN=0`, GET/POST `/dev/login-as` and POST `/dev/logout` → 404, no banner; `flask --app app run --debug` → refused with `ConfigError` |
