@@ -21,7 +21,7 @@ other sites but keeps that extra CSRF check. See docs/DECISIONS.md and DEFECTS.m
 
 from __future__ import annotations
 
-from flask import Flask, request
+from flask import Flask, g, request
 
 CONTENT_SECURITY_POLICY = (
     "default-src 'self'; "
@@ -50,9 +50,16 @@ SECURITY_HEADERS = {
 # headers. app/server.py hides the Werkzeug/Python version instead (DEF-002).
 
 
+# A view may TIGHTEN the policy to ``no-referrer`` (never loosen it). Used by the
+# reset-token redirect so the follow-up request carries no Referer at all.
+NO_REFERRER_FLAG = "referrer_policy_no_referrer"
+
+
 def apply_security_headers(response):
     for name, value in SECURITY_HEADERS.items():
         response.headers[name] = value
+    if g.get(NO_REFERRER_FLAG):
+        response.headers["Referrer-Policy"] = "no-referrer"
 
     # Every dynamic page in this module is auth, account or admin related, so
     # none of them may be stored by the browser or a proxy. Static CSS may be cached.
