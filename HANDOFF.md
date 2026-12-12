@@ -31,7 +31,7 @@ pytest -q
 | `users.mfa_enabled` | `app/models.py` | default False | set True after TOTP enrolment. **Admins must be forced to enrol** (report T10) |
 | `RefreshToken` table | `app/models.py` | table only | store SHA-256 of each refresh token, rotate on use, revoke the whole `family_id` on reuse |
 | `limiter` | `app/extensions.py` | Flask-Limiter, in-memory | add per-IP and per-account limits with growing delays to login (T1, T9) |
-| `audit_log(...)` | `app/security/audit.py` | arrives in Phase 2 | log every login success/failure, MFA result and token event (never the password, code or token) |
+| `audit_log(action, outcome, actor_id=None, target_type=None, target_id=None, details=None)` | `app/security/audit.py` | **done** (append-only, hash chain, `flask verify-audit`) | log every login success/failure, MFA result and token event. Suggested names: `login.success`, `login.failure`, `mfa.failure`, `token.refresh`, `token.reuse_detected`. Call it after `db.session.commit()`. Never pass the password, code or token (secret-named `details` keys are redacted as a safety net) |
 
 ## Must delete when Part A lands
 

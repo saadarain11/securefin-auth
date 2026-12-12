@@ -33,6 +33,7 @@ from flask import Flask, abort, current_app, request
 from app.extensions import db
 from app.models import Permission, Role, User, role_permissions
 from app.request_context import get_client_ip
+from app.security.audit import audit_log
 from app.security.identity import get_current_user
 
 log = logging.getLogger("app.security.authz")
@@ -88,7 +89,6 @@ def user_has_permission(user: User, permission: str) -> bool:
 
 def _deny(status: int, reason: str, permission: str | None = None) -> None:
     user = get_current_user()
-    # Phase 2 adds an audit_log() call here; until then the app log records it.
     log.warning(
         "access_denied status=%s reason=%s endpoint=%s method=%s path=%s user_id=%s "
         "permission=%s ip=%s",
@@ -101,6 +101,23 @@ def _deny(status: int, reason: str, permission: str | None = None) -> None:
         permission,
         get_client_ip(),
     )
+    try:
+        audit_log(
+            "access.denied",
+            "denied",
+            actor_id=user.id if user else None,
+            target_type="endpoint",
+            target_id=request.endpoint,
+            details={
+                "reason": reason,
+                "status": status,
+                "method": request.method,
+                "path": request.path,  # no query string; /reset/<token> is redacted
+                "permission": permission,
+            },
+        )
+    except Exception:  # an audit failure must never turn a denial into access
+        log.exception("audit_log write failed for access_denied reason=%s", reason)
     abort(status)
 
 

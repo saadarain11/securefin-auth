@@ -3,7 +3,7 @@
 D1 User Credentials -> User
 D2 Session / Tokens -> RefreshToken (used by Part A), PasswordResetToken
 D3 Roles & Permissions -> Role, Permission, role_permissions
-D4 Audit Log -> AuditLog (append-only rules are added in the audit-log phase)
+D4 Audit Log -> AuditLog (append-only triggers + hash chain, see app/security/audit.py)
 
 Rules (threat T5): only ORM queries. If raw SQL is ever needed, use
 ``sqlalchemy.text()`` with bound parameters - never f-strings, % or +.
@@ -15,7 +15,19 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Table, Text
+from sqlalchemy import (
+    DDL,
+    Boolean,
+    Column,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Table,
+    Text,
+    event,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.extensions import db
@@ -202,11 +214,14 @@ class RefreshToken(db.Model):
 
 
 class AuditLog(db.Model):
-    """Security audit trail. Append-only triggers and the hash chain come in the
-    audit-log phase. actor_id is a plain integer (no foreign key) so log rows
-    never depend on, or disappear with, user rows."""
+    """Security audit trail (T6). Rows are written only by ``audit_log()`` in
+    app/security/audit.py. SQLite triggers (below) abort UPDATE and DELETE, and
+    ``prev_hash``/``row_hash`` form a hash chain. actor_id is a plain integer (no
+    foreign key) so log rows never depend on, or disappear with, user rows."""
 
     __tablename__ = "audit_log"
+    # A second row can never claim the same predecessor: a forked chain fails loudly.
+    __table_args__ = (Index("ux_audit_log_prev_hash", "prev_hash", unique=True),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     timestamp: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
@@ -220,3 +235,17 @@ class AuditLog(db.Model):
     details: Mapped[str | None] = mapped_column(Text)  # canonical JSON
     prev_hash: Mapped[str] = mapped_column(String(64), nullable=False, default="")
     row_hash: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+
+
+# Append-only (ASVS v5.0.0-16.4.2): created together with the table, so every
+# db.create_all() (init-db, seed-demo, tests) installs them.
+_APPEND_ONLY_TRIGGERS = (
+    "CREATE TRIGGER IF NOT EXISTS audit_log_no_update BEFORE UPDATE ON audit_log "
+    "BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END",
+    "CREATE TRIGGER IF NOT EXISTS audit_log_no_delete BEFORE DELETE ON audit_log "
+    "BEGIN SELECT RAISE(ABORT, 'audit_log is append-only'); END",
+)
+for _ddl in _APPEND_ONLY_TRIGGERS:  # fixed literal SQL, no user input
+    event.listen(
+        AuditLog.__table__, "after_create", DDL(_ddl).execute_if(dialect="sqlite")
+    )

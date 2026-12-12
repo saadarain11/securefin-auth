@@ -4,7 +4,9 @@
     flask seed-demo   (development only) one demo user per role, random passwords
                       written to instance/demo_credentials.txt - never printed
 
-Later phases add: flask create-admin, flask verify-audit.
+    flask verify-audit  walk the audit-log hash chain; exit code 1 if it is broken
+
+A later phase adds: flask create-admin.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from flask.cli import with_appcontext
 
 from app.extensions import db
 from app.models import Role, User, seed_roles
+from app.security.audit import verify_chain
 from app.security.passwords import hash_password
 
 DEMO_USERS = [
@@ -84,6 +87,21 @@ def seed_demo_command() -> None:
                f"{CREDENTIALS_FILE} (not shown here).")
 
 
+@click.command("verify-audit")
+@with_appcontext
+def verify_audit_command() -> None:
+    """Check the audit-log hash chain. Prints no row contents."""
+    result = verify_chain()
+    if result.ok:
+        click.echo(f"OK: {result.checked} audit rows verified. "
+                   f"Head hash: {result.head_hash[:12] or '(empty log)'}")
+        return
+    click.echo(f"BROKEN at audit row id {result.first_bad_id}: {result.reason}. "
+               f"{result.checked} earlier rows were intact.", err=True)
+    raise SystemExit(1)
+
+
 def register_cli(app: Flask) -> None:
     app.cli.add_command(init_db_command)
     app.cli.add_command(seed_demo_command)
+    app.cli.add_command(verify_audit_command)
