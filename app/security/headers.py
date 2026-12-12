@@ -46,14 +46,13 @@ SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
 }
 
-# Hide the framework and version (the dev server would send "Werkzeug/x Python/y").
-SERVER_HEADER = "SecureFin"
+# The "Server" header is NOT set here: the web server writes it before the app's
+# headers. app/server.py hides the Werkzeug/Python version instead (DEF-002).
 
 
 def apply_security_headers(response):
     for name, value in SECURITY_HEADERS.items():
         response.headers[name] = value
-    response.headers["Server"] = SERVER_HEADER
 
     # Every dynamic page in this module is auth, account or admin related, so
     # none of them may be stored by the browser or a proxy. Static CSS may be cached.

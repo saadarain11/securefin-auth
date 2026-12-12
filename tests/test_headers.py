@@ -27,10 +27,18 @@ def test_security_headers_on_pages_and_error_pages(client, path):
     assert response.headers["X-Request-ID"]
 
 
-def test_server_header_hides_framework(client):
-    server = client.get("/").headers["Server"]
-    assert server == "SecureFin"
-    assert "Werkzeug" not in server and "Python" not in server
+def test_server_header_hides_framework_and_version():
+    """DEF-002 regression: the real server must not advertise Werkzeug/Python."""
+    import run
+    from app.server import HardenedRequestHandler
+
+    handler = HardenedRequestHandler.__new__(HardenedRequestHandler)  # no socket needed
+    assert handler.version_string() == "SecureFin"
+    assert "request_handler=HardenedRequestHandler" in open(run.__file__).read()
+
+
+def test_app_does_not_add_a_second_server_header(client):
+    assert "Server" not in client.get("/").headers
 
 
 def test_static_files_may_be_cached_but_keep_security_headers(client):

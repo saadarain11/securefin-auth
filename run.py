@@ -15,6 +15,7 @@ import sys
 
 from app import create_app
 from app.config import ConfigError
+from app.server import HardenedRequestHandler
 from app.tls import build_ssl_context
 
 HOST = "127.0.0.1"
@@ -37,6 +38,7 @@ def main() -> int:
         debug=False,
         use_debugger=False,
         use_reloader=False,
+        request_handler=HardenedRequestHandler,  # hides "Werkzeug/x Python/y"
     )
     return 0
 
