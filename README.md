@@ -9,13 +9,9 @@ This repository is a small Flask web app with server-rendered HTML pages, built 
 | Part | Member | Student ID |
 |---|---|---|
 | Foundation + Part B (registration, audit log, RBAC, password reset, hardening) | Saad Muhammad | 0381969 |
-| Part A (login, TOTP MFA, RS256 tokens, login throttling) | *teammate name* | *ID* |
+| Part A (login, TOTP MFA, RS256 tokens, login throttling) | Yee Hoe Yin | 0382264 |
 
-> **Status:** the Foundation and Part B are finished (registration, audit log, RBAC,
-> password reset, hardening). **Part A** (login, TOTP MFA, RS256 tokens, login throttling)
-> is built later by a teammate; see [HANDOFF.md](HANDOFF.md). Until then, a temporary
-> **dev login** page lets you sign in as a demo user so the protected pages can be tried.
-> It is OFF by default and cannot be turned on outside `APP_ENV=development`.
+> **Status:** SecureFin supports password sign-in, TOTP MFA, mandatory admin MFA, login throttling, RS256 access tokens, and rotating refresh tokens. The temporary dev-login route has been removed.
 
 ## Contents
 
@@ -47,8 +43,8 @@ This repository is a small Flask web app with server-rendered HTML pages, built 
 | Admin pages | `/admin/users` (list, lock/unlock, change role between customer and support) and `/admin/audit` (paginated). POST only, CSRF protected. An admin cannot lock themselves or change their own role. Admins are created **only** with `flask create-admin`. |
 | Audit log | Append-only table (SQLite triggers refuse UPDATE and DELETE) with a SHA-256 hash chain. `flask verify-audit` finds the first tampered row. Log injection is stripped; secrets are never logged. |
 | Password reset | `/reset/request` always shows the same message. 256-bit random token, only its SHA-256 hash is stored, valid 15 minutes, single use. Limits: 5 per IP per hour and 3 per account per hour. Success revokes all sessions and sends a (mock) notice. |
-| Web security | Cookie `__Host-session` with `Secure`, `HttpOnly`, `SameSite=Strict`; CSRF on every form; CSP, HSTS, nosniff, Permissions-Policy, `Cache-Control: no-store`; generic error pages with a reference ID; Host header allow-list; TLS 1.3 only. |
-| Fail closed | The app refuses to start if a secret is missing, too short or invalid, if `ENABLE_DEV_LOGIN=1` outside development, or if started with `flask run`. |
+| Web security | Cookies `securefin_access` and `securefin_refresh` with `Secure`, `HttpOnly`, `SameSite=Strict`; CSRF on every form; CSP, HSTS, nosniff, Permissions-Policy, `Cache-Control: no-store`; generic error pages with a reference ID; Host header allow-list; TLS 1.3 only. |
+| Fail closed | The app refuses to start if a required secret is missing or invalid, or if started with `flask run`. |
 
 ## 2. Threat coverage
 
@@ -56,15 +52,15 @@ Threat IDs come from the group report (Table 2.3).
 
 | ID | Threat | Status in this repository |
 |---|---|---|
-| T1 | Credential stuffing | Partly: password policy and Argon2id done. Login throttling and MFA are **Part A**. |
-| T2 | MFA bypass | **Part A** (TOTP). `verify_user_mfa()` exists and fails closed. |
+| T1 | Credential stuffing | Password policy, Argon2id, login throttling, and TOTP for enrolled users. |
+| T2 | MFA bypass | TOTP for enrolled users and mandatory MFA for admins. |
 | T3 | Account takeover through reset | Done: hashed 256-bit single-use 15-minute token, limits, MFA required for MFA users (fails closed), sessions revoked, notice sent. |
-| T4 | Session token tampering | Partly: strict cookie and TLS 1.3 done. RS256 tokens are **Part A**. |
+| T4 | Session token tampering | TLS 1.3, signed RS256 access tokens, and rotating refresh tokens. |
 | T5 | SQL injection | Done: ORM only, allow-list validation, output encoding, mass-assignment protection. |
 | T6 | Administrator repudiation | Done: append-only, hash-chained audit log; admin changes store before/after values. |
-| T7 | User enumeration | Done for registration and reset (same response, same work). Login part is **Part A**. |
+| T7 | User enumeration | Registration, password reset, and sign-in use generic responses. |
 | T8 | Stolen credential database | Done: Argon2id, AES-256-GCM, secrets only in environment variables. |
-| T9 | Login and OTP flooding | Registration and reset limits done. Login/OTP limits are **Part A**. |
+| T9 | Login and OTP flooding | Rate limits cover sign-in, authenticator submissions, registration, and password reset. |
 | T10 | Broken access control | Done: deny by default, DB-loaded permissions, ownership checks, separation of duties. |
 
 At least 50 OWASP ASVS 5.0.0 requirements are mapped to code and tests in
@@ -108,12 +104,11 @@ python -m pip install -r requirements.txt
 **Step 4. Create your `.env` with fresh random keys**
 
 ```powershell
-python scripts/gen_keys.py --enable-dev-login
+python scripts/gen_keys.py
 ```
 
 This creates `.env` only if it does not exist yet, and never prints the keys.
-`--enable-dev-login` turns on the temporary `/dev/login-as` page (development only).
-Leave the flag out to keep the dev login OFF (do that before a ZAP scan).
+
 
 **Step 5. Create the database**
 
@@ -152,11 +147,10 @@ in `.gitignore`. `.env.example` shows the shape with placeholder values only.
 
 | Variable | Required value | Meaning |
 |---|---|---|
-| `APP_ENV` | `development` or `production` | Environment name. The dev login can only run in `development`. |
+| `APP_ENV` | `development` or `production` | Environment name. Use `development` for local setup and demo accounts. |
 | `SECRET_KEY` | at least 43 characters (32 random bytes, base64url) | Signs the session cookie and CSRF tokens. The `CHANGE_ME` placeholder is rejected. |
 | `DATA_ENCRYPTION_KEY` | base64 of **exactly 32 bytes** | AES-256-GCM key for full name and phone. |
 | `DATABASE_URL` | e.g. `sqlite:///securefin.db` | A relative SQLite path is created inside `instance/`. |
-| `ENABLE_DEV_LOGIN` | `0` or `1` | `1` shows the temporary `/dev/login-as` page and a red banner. Refused unless `APP_ENV=development`. Keep `0` for ZAP scans and shared machines. |
 | `HIBP_CHECK` | `0` or `1` | `1` also checks new passwords against Have I Been Pwned (k-anonymity). If the service is unreachable a warning is logged and the local list is used. |
 
 Fixed settings that are **not** configurable on purpose (see `app/config.py`): HTTPS on
@@ -176,6 +170,7 @@ allowed Host headers `127.0.0.1` and `localhost`.
 - **Production:** the keys would live in a secrets manager or KMS (Azure Key Vault, AWS KMS or
   HashiCorp Vault) with access control, rotation and encrypted backups. A `.env` file is the
   prototype's substitute (limitation LIM-05, ASVS 13.3.1 not met).
+- The RSA private key used to sign access tokens is stored in `instance/access-token-private.pem`. Keep it private and out of Git.
 
 ## 6. TLS (HTTPS)
 
@@ -213,7 +208,7 @@ Pages to try (all start at `https://127.0.0.1:5000`):
 | `/` | Home page |
 | `/register` | Registration |
 | `/reset/request` | Forgot password. The "e-mail" is a text file in `instance/mail_outbox/` |
-| `/dev/login-as` | Temporary sign-in as a demo user (only if `ENABLE_DEV_LOGIN=1`) |
+| `/login` | Sign in with email and password. Enrolled users complete TOTP, and admins must enroll on first sign-in. |
 | `/account/<id>` | Profile (ownership rules apply) |
 | `/admin/users`, `/admin/audit` | Admin pages (admin role only) |
 
@@ -236,8 +231,7 @@ All commands are run with the virtual environment active.
 | `flask --app app verify-audit` | Walks the audit-log hash chain. Prints `OK: N audit rows verified. Head hash: ...` or the first broken row (exit code 1). |
 | `flask --app app init-db` | Creates tables and seeds roles and permissions (safe to re-run). |
 
-Try the dev login: open `https://127.0.0.1:5000/dev/login-as`, pick a user and sign in.
-Open `instance/demo_credentials.txt` only if you need the passwords (the dev login does not ask for them).
+After running `flask --app app seed-demo`, open `https://127.0.0.1:5000/login` and sign in with a demo account from `instance/demo_credentials.txt`. If you choose the admin account, follow the authenticator setup on first sign-in.
 
 **Manual checks in the browser**
 
@@ -283,8 +277,10 @@ app/
     reset_tokens.py     256-bit token, SHA-256 at rest, single use
     headers.py          security headers (written by hand)
     validators.py       allow-list validation of input
-    identity.py, sessions.py, mfa.py   interfaces for Part A
-  blueprints/           main, register, reset, account, admin, dev (temporary)
+    identity.py, sessions.py, mfa.py         request identity, session revocation, TOTP
+    access_tokens.py, refresh_tokens.py    RS256 access tokens and refresh-token rotation
+    login_backoff.py                       per-account sign-in backoff
+  blueprints/                             main, register, reset, account, admin, login
   services/mailer.py    mock e-mail (writes files)
   templates/, static/   Jinja2 pages (autoescape on) and one CSS file
 data/common_passwords.txt   SecLists top 10,000 (MIT licence)
@@ -300,8 +296,7 @@ This is a prototype. Every gap between the report and the code is listed, with w
 production would do, in the "Mocks and limitations" table of
 [docs/DECISIONS.md](docs/DECISIONS.md). The main ones:
 
-- **No login yet** (Part A): no sign-in page, no TOTP MFA, no RS256 tokens, no login throttling.
-  The temporary dev login stands in for it and must be deleted when Part A lands.
+- **MFA coverage:** Admins must use TOTP. Customer accounts without MFA can still sign in with a password alone (LIM-01).
 - **Mock e-mail:** messages are text files in `instance/mail_outbox/`. No real provider.
 - **Keys in `.env`**, not in a secrets manager (LIM-05).
 - **SQLite and the Werkzeug development server** (LIM-03, LIM-10); rate-limit counters are in

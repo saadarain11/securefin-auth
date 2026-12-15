@@ -46,3 +46,7 @@ Every real finding from tests, Bandit, pip-audit, ZAP or manual checks goes here
 | 2026-12-16 | Fix DEF-011 (seed-demo domain) | `pytest -q` | 350 passed |
 | 2026-12-16 | Fix DEF-011 (seed-demo domain) | `bandit -r app -ll` | No issues identified |
 | 2026-12-16 | Fix DEF-011 (seed-demo domain) | `pip-audit -r requirements.txt` | No known vulnerabilities found |
+| 2026-12-15 | Part A (after dev-login removal) | `pytest -q` | 332 passed in 66.76 seconds |
+| 2026-12-15 | Part A (after dev-login removal) | `bandit -r app -ll` | No medium or high severity issues found (2,527 lines scanned) |
+| 2026-12-15 | Part A (after dev-login removal) | `pip-audit -r requirements.txt` | No known vulnerabilities found |
+
