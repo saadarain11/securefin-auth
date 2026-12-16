@@ -61,3 +61,7 @@ is used for report section Q4.3. Severity is Low, Medium, High or Critical.
 | 2026-12-16 | Part A (after rebase onto main) | `pytest -q` | 353 passed in 68.95 seconds |
 | 2026-12-16 | Part A (after rebase onto main) | `bandit -r app -ll` | No medium or high severity issues found (2,546 lines scanned) |
 | 2026-12-16 | Part A (after rebase onto main) | `pip-audit -r requirements.txt` | No known vulnerabilities found |
+| 2026-12-17 | Final docs cleanup | ASVS_MAPPING.md check (script) | All 64 IDs and levels match the official 5.0.0 CSV; every named function and test exists; 188 test cases pass |
+| 2026-12-17 | Final docs cleanup | `pytest -q` | 353 passed |
+| 2026-12-17 | Final docs cleanup | `bandit -r app -ll` | No issues identified |
+| 2026-12-17 | Final docs cleanup | `pip-audit -r requirements.txt` | No known vulnerabilities found |
