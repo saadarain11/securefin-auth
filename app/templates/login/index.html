@@ -15,9 +15,5 @@
     {{ form.password(autocomplete="current-password") }}
     <button type="submit">Sign in</button>
   </form>
-  <form method="post" action="{{ url_for('login.refresh') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <button type="submit">Refresh session</button>
-  </form>
 </section>
 {% endblock %}

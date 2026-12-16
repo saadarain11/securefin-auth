@@ -5,7 +5,7 @@ import pytest
 from app.extensions import db
 from app.models import Role, User
 from app.security.authz import access_marker, public, require_permission
-from tests.conftest import admin_login, create_user, password_login
+from tests.conftest import admin_login, create_user
 
 
 def _routes(app):
@@ -26,13 +26,11 @@ def _routes(app):
 
 @pytest.fixture
 def authz_app(make_app):
-    return make_app({"ENABLE_DEV_LOGIN": "1"}, setup=_routes)
-
+        return make_app(setup=_routes)
 
 def test_every_real_endpoint_is_marked(make_app):
-    """Walk the url_map of a fully configured app (dev login ON, so every
-    blueprint is registered) and require a marker on each endpoint."""
-    app = make_app({"ENABLE_DEV_LOGIN": "1"})
+    """Require an access marker on every registered endpoint except static."""
+    app = make_app()
     unmarked = [
         rule.endpoint
         for rule in app.url_map.iter_rules()
@@ -63,7 +61,7 @@ def test_anonymous_user_gets_401_on_protected_page(authz_app):
 def test_user_without_permission_gets_403(authz_app):
     customer_id = create_user(authz_app, "cust@example.com", "customer")
     client = authz_app.test_client()
-    password_login(client, customer_id)
+    admin_login(client, customer_id)
     assert client.get("/_test/audit").status_code == 403
 
 
@@ -90,7 +88,7 @@ def test_permission_comes_from_the_database_on_every_request(authz_app):
 def test_client_cannot_grant_itself_a_permission(authz_app):
     customer_id = create_user(authz_app, "cust@example.com", "customer")
     client = authz_app.test_client()
-    password_login(client, customer_id)
+    admin_login(client, customer_id)
     response = client.get(
         "/_test/audit?role=admin&permission=audit:read",
         headers={"X-Role": "admin", "X-Permissions": "audit:read"},
@@ -133,7 +131,7 @@ def test_public_endpoints_are_exactly_the_expected_list(make_app):
 
 
 def test_state_changing_routes_accept_post_only(make_app):
-    app = make_app({"ENABLE_DEV_LOGIN": "1"})
+    app = make_app()
     for rule in app.url_map.iter_rules():
         if rule.endpoint.startswith("admin.") and rule.endpoint not in ("admin.users", "admin.audit"):
             assert rule.methods - {"OPTIONS"} == {"POST"}, rule.endpoint

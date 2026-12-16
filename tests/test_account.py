@@ -3,9 +3,9 @@
 import pytest
 
 from app.extensions import db
-from app.models import AuditLog, User
+from app.models import AuditLog
 from app.security.masking import mask_phone
-from tests.conftest import admin_login, create_user, password_login
+from tests.conftest import admin_login, create_user
 
 
 @pytest.fixture
@@ -21,13 +21,8 @@ def world(make_app):
 
 
 def _as(app, user_id):
-    with app.app_context():
-        user = db.session.get(User, user_id)
-        assert user is not None
-        login = admin_login if user.role.name == "admin" else password_login
-
     client = app.test_client()
-    login(client, user_id)
+    admin_login(client, user_id)
     return client
 
 
@@ -93,7 +88,7 @@ def test_anonymous_gets_401(world):
 
 
 def test_locked_user_cannot_read_own_account(make_app):
-    app = make_app({"ENABLE_DEV_LOGIN": "1"})
+    app = make_app()
     uid = create_user(app, "l@example.com", "customer")
     client = _as(app, uid)
     with app.app_context():

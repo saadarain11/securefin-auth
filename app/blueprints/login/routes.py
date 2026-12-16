@@ -52,6 +52,7 @@ def _start_login_session(user: User):
     )
     refresh_token = issue_refresh_token(user_id)
     db.session.commit()
+    clear_failures(user.email)
 
     session.clear()
     audit_log("login.success", "success", target_type="user", target_id=user_id)
@@ -59,7 +60,7 @@ def _start_login_session(user: User):
     response = redirect(url_for("main.index"), code=303)
     for name, value, lifetime, path in (
         ("securefin_access", access_token, ACCESS_LIFETIME, "/"),
-        ("securefin_refresh", refresh_token, REFRESH_LIFETIME, "/login/refresh"),
+        ("securefin_refresh", refresh_token, REFRESH_LIFETIME, "/login"),
     ):
         response.set_cookie(
             name,
@@ -103,10 +104,15 @@ def sign_in():
     password_matches = verify(stored_hash, form.password.data)
     if user is None or not password_matches or user.is_locked:
         record_failure(email)
-        audit_log("login.failure", "rejected")
+        audit_log(
+            "login.failure",
+            "rejected",
+            target_type="user" if user is not None else None,
+            target_id=user.id if user is not None else None,
+        )
         return render_template("login/index.html", form=form, error=INVALID_LOGIN)
 
-    clear_failures(email)
+
 
     if needs_rehash(user.password_hash):
         user.password_hash = hash_password(form.password.data)
@@ -129,10 +135,7 @@ def sign_in():
     if user.mfa_enabled:
         return redirect(url_for("login.mfa_challenge"), code=303)
 
-    if user.role.name == "admin":
-        return redirect(url_for("login.enroll_mfa"), code=303)
-
-    return _start_login_session(user)
+    return redirect(url_for("login.enroll_mfa"), code=303) 
 
 def _get_pending_mfa_user() -> User:
     pending = session.get("pending_mfa")
@@ -178,8 +181,11 @@ def enroll_mfa():
     error = None
 
     if form.is_submitted():
+        if is_cooling_down(user.email):
+            abort(429)
         step = match_setup_code(setup_key, form.code.data) if form.validate() else None
         if step is None:
+            record_failure(user.email)
             audit_log("mfa.enroll", "rejected")
             error = "Invalid authenticator code. Try the current code."
         else:
@@ -232,11 +238,18 @@ def mfa_challenge():
     error = None
 
     if form.is_submitted():
+        if is_cooling_down(user.email):
+            abort(429)
+
         if form.validate() and verify_user_mfa(user, form.code.data):
             response = _start_login_session(user)
             audit_log("mfa.challenge", "success", target_type="user", target_id=user.id)
             return response
 
+        
+
+        db.session.rollback()
+        record_failure(user.email)
         audit_log("mfa.challenge", "rejected", target_type="user", target_id=user.id)
         error = "Invalid authenticator code. Try the current code."
 
@@ -268,7 +281,7 @@ def refresh():
         abort(401)
 
     user = db.session.get(User, claimed.user_id)
-    if user is None or user.is_locked or (user.role.name == "admin" and not user.mfa_enabled):
+    if user is None or user.is_locked or not user.mfa_enabled:
         db.session.rollback()
         abort(401)
 
@@ -280,11 +293,11 @@ def refresh():
     db.session.commit()
     audit_log("token.refresh", "success", target_type="user", target_id=user_id)
 
-    response = make_response("", 204)
+    response = redirect(url_for("main.index"), code=303)
     response.headers["Cache-Control"] = "no-store"
     for name, value, lifetime, path in (
         ("securefin_access", access_token, ACCESS_LIFETIME, "/"),
-        ("securefin_refresh", refresh_token, REFRESH_LIFETIME, "/login/refresh"),
+        ("securefin_refresh", refresh_token, REFRESH_LIFETIME, "/login"),
     ):
         response.set_cookie(
             name,
@@ -304,9 +317,18 @@ def logout():
     if user is not None:
         revoke_all_sessions(user.id)
 
+    else:
+        raw_token = request.cookies.get("securefin_refresh")
+        if raw_token:
+            claimed = claim_refresh_token(raw_token)
+            if claimed is not None:
+                revoke_all_sessions(claimed.user_id)
+            else:
+                db.session.rollback()
+
     session.clear()
     response = redirect(url_for("main.index"), code=303)
     response.delete_cookie("securefin_access", path="/")
-    response.delete_cookie("securefin_refresh", path="/login/refresh")
+    response.delete_cookie("securefin_refresh", path="/login")
     response.headers["Cache-Control"] = "no-store"
     return response

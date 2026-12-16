@@ -8,7 +8,7 @@ from app.blueprints.admin.routes import _would_remove_last_admin
 from app.extensions import db
 from app.models import AuditLog, RefreshToken, User, utcnow
 from tests.conftest import (
-    BASE_URL, admin_login, create_user, get_csrf, password_login, post_form,
+    BASE_URL, admin_login, create_user, get_csrf, post_form,
 )
 
 
@@ -26,13 +26,8 @@ def world(make_app):
 
 
 def _as(app, uid):
-    with app.app_context():
-        user = db.session.get(User, uid)
-        assert user is not None
-        login = admin_login if user.role.name == "admin" else password_login
-
     client = app.test_client()
-    login(client, uid)
+    admin_login(client, uid)
     return client
 
 

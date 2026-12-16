@@ -29,7 +29,7 @@ def load_current_user() -> None:
             user is None
             or user.is_locked
             or user.token_version != token_version
-            or (user.role.name == "admin" and not user.mfa_enabled)
+            or not user.mfa_enabled
         ):
             return
 

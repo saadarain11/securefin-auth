@@ -2,7 +2,7 @@
 
 import pytest
 
-from tests.conftest import create_user, password_login
+from tests.conftest import create_user, admin_login
 
 EXPECTED = {
     "Content-Security-Policy": (
@@ -50,12 +50,12 @@ def test_static_files_may_be_cached_but_keep_security_headers(client):
 
 def test_session_cookie_flags(app):
     user_id = create_user(app, "cookie@example.com")
-    response = password_login(app.test_client(), user_id)
+    response = admin_login(app.test_client(), user_id)
     cookies = response.headers.getlist("Set-Cookie")
 
     for name, path in (
         ("securefin_access", "/"),
-        ("securefin_refresh", "/login/refresh"),
+        ("securefin_refresh", "/login"),
     ):
         cookie = next(value for value in cookies if value.startswith(f"{name}="))
         attributes = [part.strip() for part in cookie.split(";")[1:]]

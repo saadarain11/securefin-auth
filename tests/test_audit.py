@@ -219,7 +219,7 @@ def test_reset_token_in_a_logged_path_is_redacted(app):
 # --- wiring: deny-by-default 403s and dev login ---------------------------------------
 
 from app.security.authz import public, require_permission  # noqa: E402
-from tests.conftest import create_user, password_login, post_form  # noqa: E402
+from tests.conftest import create_user, admin_login, post_form  # noqa: E402
 
 
 def _routes(app):
@@ -257,7 +257,7 @@ def test_401_and_403_denials_are_audited_with_actor(wired_app):
     anon.get("/_test/audit")
     customer_id = create_user(wired_app, "c@example.com", "customer")
     client = wired_app.test_client()
-    password_login(client, customer_id)
+    admin_login(client, customer_id)
     client.get("/_test/audit?role=admin")
     rows = _events(wired_app, "access.denied")
     assert [r.actor_id for r in rows] == [None, customer_id]
@@ -291,7 +291,7 @@ def test_denial_still_happens_if_the_audit_write_fails(wired_app, monkeypatch):
 def test_login_success_is_audited_and_logout_ends_session(wired_app):
     user_id = create_user(wired_app, "c@example.com")
     client = wired_app.test_client()
-    password_login(client, user_id)
+    admin_login(client, user_id)
 
     (login,) = _events(wired_app, "login.success")
     assert (login.outcome, login.target_id) == ("success", str(user_id))
@@ -305,7 +305,7 @@ def test_login_success_is_audited_and_logout_ends_session(wired_app):
 def test_login_of_locked_user_is_audited_as_rejected(wired_app):
     email = "l@example.com"
     password = "correct horse battery staple"
-    create_user(wired_app, email, locked=True, password=password)
+    user_id = create_user(wired_app, email, locked=True, password=password)
     client = wired_app.test_client()
 
     response = post_form(client, "/login", {"email": email, "password": password})
@@ -313,6 +313,7 @@ def test_login_of_locked_user_is_audited_as_rejected(wired_app):
     assert b"Invalid email or password." in response.data
     (event,) = _events(wired_app, "login.failure")
     assert event.outcome == "rejected"
+    assert event.target_id == str(user_id)
 
 
 def test_no_password_text_reaches_the_audit_table(wired_app):

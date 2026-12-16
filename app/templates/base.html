@@ -26,6 +26,10 @@
         <a href="{{ url_for('register.register') }}">Register</a>
         <a href="{{ url_for('reset.request_reset') }}">Forgot password?</a>
       {% endif %}
+      <form method="post" action="{{ url_for('login.refresh') }}" class="inline">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="link-button">Refresh session</button>
+      </form>
     </nav>
   </header>
 

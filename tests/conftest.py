@@ -73,9 +73,6 @@ def app(make_app):
     return make_app()
 
 
-@pytest.fixture
-def dev_app(make_app):
-    return make_app()
 
 
 @pytest.fixture
@@ -110,22 +107,6 @@ def post_form(client, path: str, data: dict, *, form_page: str | None = None):
                        headers={"Referer": f"{BASE_URL}{form_page or path}"})
 
 
-def dev_login(client, user_id: int):
-    response = post_form(client, "/dev/login-as", {"user_id": str(user_id)})
-    assert response.status_code == 303
-    return response
-
-def password_login(client, user_id: int, *, password="correct horse battery staple"):
-    """Submit the real login form for a user who signs in without MFA."""
-    with client.application.app_context():
-        user = db.session.get(User, user_id)
-        assert user is not None
-        email = user.email
-
-    response = post_form(client, "/login", {"email": email, "password": password})
-    assert response.status_code == 303
-    assert response.headers["Location"] == "/"
-    return response
 
 
 def admin_login(client, user_id: int, *, password="correct horse battery staple"):
@@ -138,7 +119,6 @@ def admin_login(client, user_id: int, *, password="correct horse battery staple"
     with client.application.app_context():
         user = db.session.get(User, user_id)
         assert user is not None
-        assert user.role.name == "admin"
         email = user.email
         field = {"table": "users", "column": "totp_secret_enc", "row_id": user_id}
 
