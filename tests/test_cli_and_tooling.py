@@ -41,6 +41,22 @@ def test_seed_demo_writes_passwords_to_file_only(app):
     assert app.test_cli_runner().invoke(args=["seed-demo"]).exit_code != 0
 
 
+def test_every_seeded_account_passes_the_email_validator(app):
+    """DEF-011: seeded emails must be accepted by the same validator the web forms use."""
+    from app.cli import DEMO_USERS
+    from app.security.validators import normalize_email
+
+    for email, *_ in DEMO_USERS:
+        assert normalize_email(email) == email  # raises InputError if rejected
+
+    assert app.test_cli_runner().invoke(args=["seed-demo"]).exit_code == 0
+    with app.app_context():
+        stored = db.session.execute(db.select(User.email)).scalars().all()
+    assert len(stored) == len(DEMO_USERS)
+    for email in stored:
+        assert normalize_email(email) == email
+
+
 def test_seed_demo_refused_in_production(make_app):
     app = make_app({"APP_ENV": "production"})
     result = app.test_cli_runner().invoke(args=["seed-demo"])
