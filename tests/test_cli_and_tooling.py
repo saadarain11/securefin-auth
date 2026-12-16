@@ -28,7 +28,7 @@ def test_seed_demo_writes_passwords_to_file_only(app):
     result = app.test_cli_runner().invoke(args=["seed-demo"])
     assert result.exit_code == 0, result.output
     cred_file = Path(app.instance_path) / "demo_credentials.txt"
-    lines = [l.split() for l in cred_file.read_text().splitlines() if "@demo." in l]
+    lines = [l.split() for l in cred_file.read_text().splitlines() if "@example.com" in l]
     assert len(lines) == 4
     with app.app_context():
         for role, email, password in lines:

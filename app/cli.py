@@ -35,10 +35,10 @@ from app.security.validators import (
 
 DEMO_USERS = [
     # (email, role, full name, phone)
-    ("customer1@demo.securefin.test", "customer", "Aisyah Rahman", "+60123456781"),
-    ("customer2@demo.securefin.test", "customer", "Daniel Lim", "+60123456782"),
-    ("support1@demo.securefin.test", "support", "Priya Nair", "+60123456783"),
-    ("admin1@demo.securefin.test", "admin", "Hafiz Ismail", "+60123456784"),
+    ("customer1@example.com", "customer", "Aisyah Rahman", "+60123456781"),
+    ("customer2@example.com", "customer", "Daniel Lim", "+60123456782"),
+    ("support1@example.com", "support", "Priya Nair", "+60123456783"),
+    ("admin1@example.com", "admin", "Hafiz Ismail", "+60123456784"),
 ]
 CREDENTIALS_FILE = "demo_credentials.txt"
 
