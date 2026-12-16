@@ -2,7 +2,7 @@
 
 Part A covers threats T1, T2, T4 and T9 (login). The Foundation and Part B code
 already provides the interfaces below, so Part A plugs in and does not need to change
-other modules. *Status: final (Phase 7, documentation). Foundation and Part B are complete; 349 tests pass.*
+other modules. *Status: final (Phase 7, documentation). Foundation and Part B are complete; 350 tests pass.*
 
 ## How to run
 
