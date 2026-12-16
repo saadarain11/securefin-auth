@@ -252,7 +252,7 @@ Open `instance/demo_credentials.txt` only if you need the passwords (the dev log
 ## 9. Tests and security checks
 
 ```powershell
-pytest -q                                   # 349 tests, about one minute
+pytest -q                                   # 350 tests, about one minute
 bandit -r app -ll                           # SAST: no medium or high issues expected
 pip-audit -r requirements.txt               # known-vulnerability scan of pinned packages
 ```

@@ -6,7 +6,7 @@ re-checked against it in Phase 7. Requirement text is a short paraphrase. "Phase
 the row became true. Threat IDs (T1-T10) come from the group report, Table 2.3.
 
 **Phase 7 check:** for every row below, the named function exists in the named file, the named
-test exists, and all of those tests pass (`pytest -q` = 349 passed). Rows are sorted by chapter.
+test exists, and all of those tests pass (`pytest -q` = 350 passed). Rows are sorted by chapter.
 **50 distinct requirements are met** (Level 1: 20, Level 2: 26, Level 3: 4). 49 have code and passing
 tests; 1 (6.4.2, no secret questions) is met by not having the feature, so it has no test (last row).
 
