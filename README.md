@@ -1,4 +1,4 @@
-# SecureFin Auth Module
+# SecureFin Auth Module (group 13)
 
 This is the secure coding part (Q3) of the Secured Software Systems group assignment.
 SecureFin Sdn. Bhd. is a made-up fintech portal, and our group chose the User Authentication
