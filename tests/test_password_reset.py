@@ -248,17 +248,18 @@ def test_successful_reset_changes_password_revokes_sessions_and_notifies(app, cl
     assert event.outcome == "success" and event.target_id == str(alice)
 
 
-def test_reset_signs_out_a_dev_login_session(make_app):
-    app = make_app({"ENABLE_DEV_LOGIN": "1"})
-    uid = create_user(app, "alice@example.com", password=OLD_PASSWORD)
-    from tests.conftest import dev_login
+def test_reset_signs_out_an_access_token_session(app):
+    from tests.conftest import password_login
 
+    uid = create_user(app, "alice@example.com", password=OLD_PASSWORD)
     victim = app.test_client()
-    dev_login(victim, uid)
+    password_login(victim, uid, password=OLD_PASSWORD)
     assert b"Signed in as" in victim.get("/").data
-    attacker_flow = app.test_client()
-    full_reset(app, attacker_flow)
-    confirm(attacker_flow)
+
+    reset_client = app.test_client()
+    full_reset(app, reset_client)
+    assert confirm(reset_client).status_code == 303
+
     assert b"Signed in as" not in victim.get("/").data
 
 

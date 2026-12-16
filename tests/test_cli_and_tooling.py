@@ -81,12 +81,12 @@ def test_gen_keys_creates_env_once_and_never_prints_keys(tmp_path, monkeypatch, 
                   if "=" in line and not line.startswith("#"))
     assert values["SECRET_KEY"] not in printed
     assert values["DATA_ENCRYPTION_KEY"] not in printed
-    assert values["ENABLE_DEV_LOGIN"] == "0"
+    assert "ENABLE_DEV_LOGIN" not in values
 
     # the generated file passes the app's own validation
     from app.config import load_settings
     load_settings(values)
 
     # second run must not overwrite
-    assert gen_keys.main(["--enable-dev-login"]) == 0
+    assert gen_keys.main([]) == 0
     assert target.read_text() == first

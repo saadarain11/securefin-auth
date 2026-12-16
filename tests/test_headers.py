@@ -2,7 +2,7 @@
 
 import pytest
 
-from tests.conftest import create_user, dev_login
+from tests.conftest import create_user, password_login
 
 EXPECTED = {
     "Content-Security-Policy": (
@@ -48,15 +48,20 @@ def test_static_files_may_be_cached_but_keep_security_headers(client):
     assert response.headers["X-Content-Type-Options"] == "nosniff"
 
 
-def test_session_cookie_flags(dev_app):
-    user_id = create_user(dev_app, "cookie@example.com")
-    client = dev_app.test_client()
-    response = dev_login(client, user_id)
-    cookie = response.headers["Set-Cookie"]
-    assert cookie.startswith("__Host-session=")
-    for flag in ("Secure", "HttpOnly", "SameSite=Strict", "Path=/"):
-        assert flag in cookie
-    assert "Domain=" not in cookie  # required by the __Host- prefix
+def test_session_cookie_flags(app):
+    user_id = create_user(app, "cookie@example.com")
+    response = password_login(app.test_client(), user_id)
+    cookies = response.headers.getlist("Set-Cookie")
+
+    for name, path in (
+        ("securefin_access", "/"),
+        ("securefin_refresh", "/login/refresh"),
+    ):
+        cookie = next(value for value in cookies if value.startswith(f"{name}="))
+        attributes = [part.strip() for part in cookie.split(";")[1:]]
+        for flag in ("Secure", "HttpOnly", "SameSite=Strict", f"Path={path}"):
+            assert flag in attributes
+        assert "Domain=" not in cookie
 
 
 # --- Host header allow-list (DEF-009) ------------------------------------------------

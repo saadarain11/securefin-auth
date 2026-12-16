@@ -7,11 +7,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
-  {% if dev_login_enabled %}
-  <div class="dev-banner" role="alert">
-    DEV LOGIN ENABLED - authentication is bypassed. Never use this setting for a scan or a demo to others.
-  </div>
-  {% endif %}
+  
 
   <header class="site-header">
     <a class="brand" href="{{ url_for('main.index') }}">SecureFin</a>
@@ -21,16 +17,14 @@
         {% if can('users:read') %}<a href="{{ url_for('admin.users') }}">Users</a>{% endif %}
         {% if can('audit:read') %}<a href="{{ url_for('admin.audit') }}">Audit log</a>{% endif %}
         <span class="who">Signed in as {{ current_user.email }} ({{ current_user.role.name }})</span>
-        {% if dev_login_enabled %}
-        <form method="post" action="{{ url_for('dev.logout') }}" class="inline">
+        <form method="post" action="{{ url_for('login.logout') }}" class="inline">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="link-button">Sign out</button>
         </form>
-        {% endif %}
       {% else %}
+        <a href="{{ url_for('login.sign_in') }}">Sign in</a>
         <a href="{{ url_for('register.register') }}">Register</a>
         <a href="{{ url_for('reset.request_reset') }}">Forgot password?</a>
-        {% if dev_login_enabled %}<a href="{{ url_for('dev.login_as') }}">Dev login</a>{% endif %}
       {% endif %}
     </nav>
   </header>

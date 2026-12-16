@@ -14,12 +14,12 @@ def test_valid_settings_load():
     settings = load_settings(make_env())
     assert settings.app_env == "development"
     assert len(settings.data_encryption_key) == 32
-    assert settings.enable_dev_login is False
+    assert settings.hibp_check is False
 
 
 @pytest.mark.parametrize("name", [
     "APP_ENV", "SECRET_KEY", "DATA_ENCRYPTION_KEY", "DATABASE_URL",
-    "ENABLE_DEV_LOGIN", "HIBP_CHECK",
+    "HIBP_CHECK",
 ])
 def test_missing_variable_refuses_to_start(name):
     env = make_env()
@@ -61,13 +61,9 @@ def test_unknown_app_env_refused():
 
 @pytest.mark.parametrize("value", ["yes", "true", "2", "on"])
 def test_flags_must_be_0_or_1(value):
-    with pytest.raises(ConfigError, match="ENABLE_DEV_LOGIN"):
-        load_settings(make_env(ENABLE_DEV_LOGIN=value))
+    with pytest.raises(ConfigError, match="HIBP_CHECK"):
+        load_settings(make_env(HIBP_CHECK=value))
 
-
-def test_dev_login_refused_in_production():
-    with pytest.raises(ConfigError, match="only allowed when APP_ENV=development"):
-        load_settings(make_env(APP_ENV="production", ENABLE_DEV_LOGIN="1"))
 
 
 def test_error_message_never_contains_the_secret_value():

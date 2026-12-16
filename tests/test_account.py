@@ -3,14 +3,14 @@
 import pytest
 
 from app.extensions import db
-from app.models import AuditLog
+from app.models import AuditLog, User
 from app.security.masking import mask_phone
-from tests.conftest import create_user, dev_login
+from tests.conftest import admin_login, create_user, password_login
 
 
 @pytest.fixture
 def world(make_app):
-    app = make_app({"ENABLE_DEV_LOGIN": "1"})
+    app = make_app()
     ids = {
         "a": create_user(app, "alice@example.com", "customer"),
         "b": create_user(app, "bob@example.com", "customer"),
@@ -21,8 +21,13 @@ def world(make_app):
 
 
 def _as(app, user_id):
+    with app.app_context():
+        user = db.session.get(User, user_id)
+        assert user is not None
+        login = admin_login if user.role.name == "admin" else password_login
+
     client = app.test_client()
-    dev_login(client, user_id)
+    login(client, user_id)
     return client
 
 
