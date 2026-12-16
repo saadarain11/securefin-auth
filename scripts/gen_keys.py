@@ -1,8 +1,7 @@
 """Create a local .env file with fresh random keys (threat T8).
 
 Usage (PowerShell, from the project root):
-    python scripts/gen_keys.py                     # dev login OFF (safe default)
-    python scripts/gen_keys.py --enable-dev-login  # dev login ON for local testing
+    python scripts/gen_keys.py
 
 Rules:
 - It NEVER overwrites an existing .env (losing DATA_ENCRYPTION_KEY would make
@@ -19,11 +18,14 @@ import os
 import secrets
 import sys
 from pathlib import Path
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 
 ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
+SIGNING_KEY_PATH = ENV_PATH.parent / "instance" / "access-token-private.pem"
 
 
-def build_env_text(enable_dev_login: bool) -> str:
+def build_env_text() -> str:
     secret_key = secrets.token_urlsafe(64)  # 64 random bytes -> 86 characters
     data_key = base64.b64encode(secrets.token_bytes(32)).decode("ascii")  # AES-256
     return (
@@ -33,25 +35,42 @@ def build_env_text(enable_dev_login: bool) -> str:
         f"SECRET_KEY={secret_key}\n"
         f"DATA_ENCRYPTION_KEY={data_key}\n"
         "DATABASE_URL=sqlite:///securefin.db\n"
-        f"ENABLE_DEV_LOGIN={'1' if enable_dev_login else '0'}\n"
         "HIBP_CHECK=0\n"
     )
 
+def create_signing_key(path: Path) -> None:
+    if path.exists():
+        return
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pem = key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return
+
+    with os.fdopen(fd, "wb") as key_file:
+        key_file.write(pem)
+
+    print("Access-token signing key created.")
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Create .env with random keys.")
-    parser.add_argument(
-        "--enable-dev-login",
-        action="store_true",
-        help="set ENABLE_DEV_LOGIN=1 (development only)",
-    )
-    args = parser.parse_args(argv)
+    
+    parser.parse_args(argv)
+    create_signing_key(SIGNING_KEY_PATH)
 
     if ENV_PATH.exists():
-        print(".env already exists - not overwriting it. No keys were changed.")
+        print(".env already exists and was preserved.")
         return 0
 
-    text = build_env_text(args.enable_dev_login)
+    text = build_env_text()
     # O_EXCL: fail instead of overwriting if the file appears in the meantime.
     # 0o600: owner read/write only (on Windows this only sets read/write flags;
     # the file inherits the user profile ACLs).

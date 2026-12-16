@@ -5,7 +5,7 @@ import pytest
 from app.extensions import db
 from app.models import Role, User
 from app.security.authz import access_marker, public, require_permission
-from tests.conftest import create_user, dev_login
+from tests.conftest import admin_login, create_user
 
 
 def _routes(app):
@@ -26,13 +26,11 @@ def _routes(app):
 
 @pytest.fixture
 def authz_app(make_app):
-    return make_app({"ENABLE_DEV_LOGIN": "1"}, setup=_routes)
-
+        return make_app(setup=_routes)
 
 def test_every_real_endpoint_is_marked(make_app):
-    """Walk the url_map of a fully configured app (dev login ON, so every
-    blueprint is registered) and require a marker on each endpoint."""
-    app = make_app({"ENABLE_DEV_LOGIN": "1"})
+    """Require an access marker on every registered endpoint except static."""
+    app = make_app()
     unmarked = [
         rule.endpoint
         for rule in app.url_map.iter_rules()
@@ -46,7 +44,7 @@ def test_unmarked_endpoint_is_denied_even_for_admin(authz_app):
     admin_id = create_user(authz_app, "admin@example.com", "admin")
     client = authz_app.test_client()
     assert client.get("/_test/forgotten").status_code == 403
-    dev_login(client, admin_id)
+    admin_login(client, admin_id)
     response = client.get("/_test/forgotten")
     assert response.status_code == 403
     assert "secret" not in response.get_data(as_text=True)
@@ -63,14 +61,14 @@ def test_anonymous_user_gets_401_on_protected_page(authz_app):
 def test_user_without_permission_gets_403(authz_app):
     customer_id = create_user(authz_app, "cust@example.com", "customer")
     client = authz_app.test_client()
-    dev_login(client, customer_id)
+    admin_login(client, customer_id)
     assert client.get("/_test/audit").status_code == 403
 
 
 def test_user_with_permission_gets_in(authz_app):
     admin_id = create_user(authz_app, "admin@example.com", "admin")
     client = authz_app.test_client()
-    dev_login(client, admin_id)
+    admin_login(client, admin_id)
     assert client.get("/_test/audit").get_data(as_text=True) == "audit ok"
 
 
@@ -78,7 +76,7 @@ def test_permission_comes_from_the_database_on_every_request(authz_app):
     """Changing the role in D3 takes effect on the very next request."""
     admin_id = create_user(authz_app, "admin@example.com", "admin")
     client = authz_app.test_client()
-    dev_login(client, admin_id)
+    admin_login(client, admin_id)
     assert client.get("/_test/audit").status_code == 200
     with authz_app.app_context():
         user = db.session.get(User, admin_id)
@@ -90,7 +88,7 @@ def test_permission_comes_from_the_database_on_every_request(authz_app):
 def test_client_cannot_grant_itself_a_permission(authz_app):
     customer_id = create_user(authz_app, "cust@example.com", "customer")
     client = authz_app.test_client()
-    dev_login(client, customer_id)
+    admin_login(client, customer_id)
     response = client.get(
         "/_test/audit?role=admin&permission=audit:read",
         headers={"X-Role": "admin", "X-Permissions": "audit:read"},
@@ -110,7 +108,7 @@ def test_permission_name_must_be_resource_action():
 
 
 EXPECTED_PUBLIC = {
-    "main.index", "register.register", "register.submitted", "dev.login_as", "dev.logout",
+    "main.index", "register.register", "register.submitted", "login.sign_in", "login.enroll_mfa", "login.mfa_challenge", "login.refresh", "login.logout",
     "reset.request_reset", "reset.requested", "reset.token_entry", "reset.start", "reset.confirm", "reset.done",
 }
 EXPECTED_PROTECTED = {
@@ -125,7 +123,7 @@ EXPECTED_PROTECTED = {
 
 def test_public_endpoints_are_exactly_the_expected_list(make_app):
     """A new @public page must be a conscious decision: it has to be added here."""
-    app = make_app({"ENABLE_DEV_LOGIN": "1"})
+    app = make_app()
     markers = {r.endpoint: access_marker(app.view_functions[r.endpoint])
                for r in app.url_map.iter_rules() if r.endpoint != "static"}
     assert {e for e, m in markers.items() if m == "public"} == EXPECTED_PUBLIC
@@ -133,7 +131,7 @@ def test_public_endpoints_are_exactly_the_expected_list(make_app):
 
 
 def test_state_changing_routes_accept_post_only(make_app):
-    app = make_app({"ENABLE_DEV_LOGIN": "1"})
+    app = make_app()
     for rule in app.url_map.iter_rules():
         if rule.endpoint.startswith("admin.") and rule.endpoint not in ("admin.users", "admin.audit"):
             assert rule.methods - {"OPTIONS"} == {"POST"}, rule.endpoint

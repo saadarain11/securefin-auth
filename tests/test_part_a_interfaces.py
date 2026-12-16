@@ -36,11 +36,11 @@ def test_revoke_all_sessions_unknown_user(app):
         revoke_all_sessions(9999)
 
 
-def test_mfa_stub_fails_closed(app):
+def test_mfa_rejects_codes_for_unenrolled_user(app):
     user_id = create_user(app, "m@example.com")
     with app.app_context():
-        with pytest.raises(NotImplementedError):
-            verify_user_mfa(db.session.get(User, user_id), "123456")
+        user = db.session.get(User, user_id)
+        assert verify_user_mfa(user, "123456") is False
 
 
 def test_no_user_is_signed_in_without_an_authentication_mechanism(app):

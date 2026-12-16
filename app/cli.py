@@ -48,6 +48,20 @@ CREDENTIALS_FILE = "demo_credentials.txt"
 def init_db_command() -> None:
     """Create all tables and seed roles/permissions (safe to re-run)."""
     db.create_all()
+    with db.engine.begin() as connection:
+        columns = {
+            row[1]
+            for row in connection.exec_driver_sql("PRAGMA table_info(users)")
+        }
+        if "totp_secret_enc" not in columns:
+            connection.exec_driver_sql(
+                "ALTER TABLE users ADD COLUMN totp_secret_enc TEXT"
+            )
+        if "totp_last_step" not in columns:
+            connection.exec_driver_sql(
+                "ALTER TABLE users ADD COLUMN totp_last_step INTEGER"
+            )
+
     seed_roles()
     click.echo("Database ready: tables created, roles and permissions seeded.")
 

@@ -15,7 +15,7 @@ from app.extensions import db
 from app.models import AuditLog, PasswordResetToken, RefreshToken, User, utcnow
 from app.security import reset_tokens
 from app.security.passwords import hash_password, verify
-from tests.conftest import BASE_URL, create_user, get_csrf, post_form
+from tests.conftest import BASE_URL, CSRF_RE, create_user, get_csrf, post_form
 
 OLD_PASSWORD = "correct horse battery staple"
 NEW_PASSWORD = "a brand new sentence for me"
@@ -89,7 +89,8 @@ def test_unknown_and_known_email_get_identical_responses(app, client, alice):
     assert known.headers["Location"] == unknown.headers["Location"]
     page_a = client.get(known.headers["Location"]).get_data(as_text=True)
     page_b = other.get(unknown.headers["Location"]).get_data(as_text=True)
-    assert page_a == page_b and GENERIC in page_a
+    assert CSRF_RE.sub("", page_a) == CSRF_RE.sub("", page_b)
+    assert GENERIC in page_a
 
 
 def test_only_the_known_account_gets_an_email(app, client, alice):
@@ -248,19 +249,23 @@ def test_successful_reset_changes_password_revokes_sessions_and_notifies(app, cl
     assert event.outcome == "success" and event.target_id == str(alice)
 
 
-def test_reset_signs_out_a_dev_login_session(make_app):
-    app = make_app({"ENABLE_DEV_LOGIN": "1"})
+def test_reset_signs_out_an_access_token_session(app, monkeypatch):
+    from tests.conftest import admin_login
+
     uid = create_user(app, "alice@example.com", password=OLD_PASSWORD)
-    from tests.conftest import dev_login
-
     victim = app.test_client()
-    dev_login(victim, uid)
+    admin_login(victim, uid, password=OLD_PASSWORD)
     assert b"Signed in as" in victim.get("/").data
-    attacker_flow = app.test_client()
-    full_reset(app, attacker_flow)
-    confirm(attacker_flow)
-    assert b"Signed in as" not in victim.get("/").data
 
+    monkeypatch.setattr(
+        "app.blueprints.reset.routes.verify_user_mfa",
+        lambda user, code: code == "000000",
+    )
+    reset_client = app.test_client()
+    full_reset(app, reset_client)
+    assert confirm(reset_client, mfa_code="000000").status_code == 303
+
+    assert b"Signed in as" not in victim.get("/").data
 
 # --- confirm: abuse cases ----------------------------------------------------------
 

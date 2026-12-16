@@ -29,14 +29,13 @@ class Settings:
     secret_key: str
     data_encryption_key: bytes
     database_url: str
-    enable_dev_login: bool
     hibp_check: bool
 
     # Keep secrets out of reprs, tracebacks and debug output.
     def __repr__(self) -> str:  # pragma: no cover - trivial
         return (
             f"Settings(app_env={self.app_env!r}, database_url=<set>, "
-            f"enable_dev_login={self.enable_dev_login}, hibp_check={self.hibp_check}, "
+            f"hibp_check={self.hibp_check}, "
             "secret_key=<hidden>, data_encryption_key=<hidden>)"
         )
 
@@ -95,13 +94,9 @@ def load_settings(env: Mapping[str, str]) -> Settings:
         secret_key=_secret_key(env),
         data_encryption_key=_data_key(env),
         database_url=_require(env, "DATABASE_URL"),
-        enable_dev_login=_flag(env, "ENABLE_DEV_LOGIN"),
         hibp_check=_flag(env, "HIBP_CHECK"),
     )
 
-    # The dev login bypasses authentication, so it may never run outside development.
-    if settings.enable_dev_login and settings.app_env != "development":
-        raise ConfigError("ENABLE_DEV_LOGIN=1 is only allowed when APP_ENV=development.")
 
     return settings
 
@@ -114,7 +109,6 @@ def flask_config(settings: Settings) -> dict:
         "DATA_ENCRYPTION_KEY": settings.data_encryption_key,
         "SQLALCHEMY_DATABASE_URI": settings.database_url,
         "SQLALCHEMY_TRACK_MODIFICATIONS": False,
-        "ENABLE_DEV_LOGIN": settings.enable_dev_login,
         "HIBP_CHECK": settings.hibp_check,
         # Never run with the Werkzeug debugger (it allows remote code execution).
         "DEBUG": False,

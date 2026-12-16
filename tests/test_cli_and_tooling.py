@@ -73,20 +73,45 @@ def test_tls_context_requires_tls_1_3(tmp_path):
 def test_gen_keys_creates_env_once_and_never_prints_keys(tmp_path, monkeypatch, capsys):
     target = tmp_path / ".env"
     monkeypatch.setattr(gen_keys, "ENV_PATH", target)
+    signing_key = tmp_path / "instance" / "access-token-private.pem"
+    monkeypatch.setattr(gen_keys, "SIGNING_KEY_PATH", signing_key)
 
     assert gen_keys.main([]) == 0
+    first_key = signing_key.read_bytes()
+    assert first_key.startswith(b"-----BEGIN PRIVATE KEY-----")
     first = target.read_text()
     printed = capsys.readouterr().out
     values = dict(line.split("=", 1) for line in first.splitlines()
                   if "=" in line and not line.startswith("#"))
     assert values["SECRET_KEY"] not in printed
     assert values["DATA_ENCRYPTION_KEY"] not in printed
-    assert values["ENABLE_DEV_LOGIN"] == "0"
+    assert "ENABLE_DEV_LOGIN" not in values
 
     # the generated file passes the app's own validation
     from app.config import load_settings
     load_settings(values)
 
     # second run must not overwrite
-    assert gen_keys.main(["--enable-dev-login"]) == 0
+    assert gen_keys.main([]) == 0
     assert target.read_text() == first
+    assert signing_key.read_bytes() == first_key
+
+def test_launcher_refuses_missing_or_invalid_signing_key(tmp_path, monkeypatch, capsys):
+    from flask import Flask
+
+    import run
+
+    app = Flask(__name__, instance_path=str(tmp_path))
+    monkeypatch.setattr(run, "create_app", lambda: app)
+
+    def unexpected_start(*args, **kwargs):
+        raise AssertionError("The server must not start without a valid signing key")
+
+    monkeypatch.setattr(app, "run", unexpected_start)
+
+    assert run.main() == 1
+    assert "access-token signing key" in capsys.readouterr().err
+
+    (tmp_path / "access-token-private.pem").write_bytes(b"invalid PEM")
+    assert run.main() == 1
+    assert "access-token signing key" in capsys.readouterr().err

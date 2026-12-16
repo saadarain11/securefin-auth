@@ -216,6 +216,7 @@ def confirm():
         return render_template("reset/confirm.html", form=form, needs_mfa=needs_mfa)
 
     if needs_mfa and not _mfa_ok(user, form.mfa_code.data or ""):
+        db.session.rollback()
         _audit("password_reset.confirm", "mfa_refused", user_id=user.id)
         form.mfa_code.errors.append("We could not verify your authentication code.")
         return render_template("reset/confirm.html", form=form, needs_mfa=needs_mfa), 403

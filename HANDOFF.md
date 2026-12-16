@@ -1,8 +1,10 @@
 # Hand-off notes for Part A (login, TOTP MFA, tokens, login throttling)
 
-Part A covers threats T1, T2, T4 and T9 (login). The Foundation and Part B code
-already provides the interfaces below, so Part A plugs in and does not need to change
-other modules. *Status: final (Phase 7, documentation). Foundation and Part B are complete; 350 tests pass.*
+## Part A review update
+
+Part A now requires TOTP enrollment for every user before issuing session tokens. Password and MFA failures share a per-account cooldown. Setup generates the RSA signing key, and `python run.py` checks it before starting HTTPS. Users can renew access with **Refresh session** in the header, and sign-out revokes refresh tokens even after access expires.
+
+The login regression tests are in `tests/test_login.py`. Signing-key setup and startup tests are in `tests/test_cli_and_tooling.py`.
 
 ## How to run
 
@@ -12,7 +14,7 @@ Follow the [README](README.md), sections 3 to 9 (one source of truth). Short ver
 py -3.12 -m venv .venv
 .venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-python scripts/gen_keys.py --enable-dev-login   # creates .env once, never prints keys
+python scripts/gen_keys.py
 flask --app app init-db
 flask --app app seed-demo                        # passwords -> instance/demo_credentials.txt
 python run.py                                    # https://127.0.0.1:5000  (never `flask run`)

@@ -47,28 +47,28 @@ of it as is realistic and records every gap here instead of hiding it.
 | DEC-37 | The README is written for **Windows PowerShell** only (`py -3.12`, `.venv\Scripts\Activate.ps1`, `curl.exe`). Flask commands use the form proven in the fresh-clone check (see README). `flask run` stays refused (DEC-33). | The project requirements fix the OS. A README that was not run is a guess, so it was followed step by step in a new clone in Phase 7. | Q3.3 |
 | DEC-38 | Hand-in files: source zip built with `git archive` (committed files only), and the log exported with `git log --stat --date=iso`. Both are written **outside** the repository folder. `_context/`, `.env`, `certs/` and `instance/` are not committed, so they cannot be in the zip. The zip name keeps the placeholder `GroupNo` until the real group number is known. | `git archive` cannot include untracked or ignored files, which is safer than zipping the folder by hand. | Submission rules |
 | DEC-39 | `docs/ASVS_MAPPING.md` lists only requirements with a named function AND a named, passing test (one row has no test because the feature is absent: 6.4.2). Every ID and level was compared with the official 5.0.0 CSV in Phase 7. Requirements we only partly meet are in the "Not met" table. | The lecturer can follow any row from requirement to code to test. No invented IDs (project requirements, section 3). | Q3.2 |
-| DEC-40 | Part A (login, TOTP, RS256 tokens, refresh rotation, throttling) is **not** implemented here. The interfaces exist and fail closed (`verify_user_mfa` raises, `/dev/login-as` only in development). `HANDOFF.md` has the checklist. Threats T1, T2, T4 and T9 (login) are therefore only supported, not closed. | Work is split between two people (project requirements, section 2). | T1, T2, T4, T9 |
+| DEC-40 | Part A requires TOTP for all users, applies account backoff to password and MFA failures, and uses RS256 access tokens with rotating refresh tokens. | Setup generates the RSA signing key, and the launcher checks it before serving HTTPS. Users can refresh from the header. Sign-out revokes refresh tokens even after access expires. | T1, T2, T4, T9 |
 
 ## Which decisions and limits belong to which threat
 
 | Threat (report Table 2.3) | Covered by | Still open |
 |---|---|---|
-| T1 credential stuffing | DEC-02, DEC-04, DEC-17 (policy, Argon2id) | login throttling and MFA: Part A (LIM-01, LIM-04) |
-| T2 MFA bypass | interfaces only (DEC-40) | Part A |
+| T1 credential stuffing | Password policy, Argon2id, login throttling, and TOTP for enrolled users (DEC-02, DEC-04, DEC-17, DEC-40) | LIM-01, LIM-04 |
+| T2 MFA bypass | TOTP verification and mandatory admin MFA (DEC-40) | LIM-01, LIM-16 |
 | T3 account takeover (reset flow) | DEC-12/31/32 (token handling), DEC-30 (256-bit hashed token) | LIM-17 |
-| T4 session token tampering (we cover transport and cookie; tokens are Part A) | DEC-03, DEC-08 (TLS 1.3, `__Host-` cookie) | LIM-06, LIM-12 (Part A tokens) |
+| T4 session token tampering | TLS 1.3, signed RS256 access tokens, and rotating refresh tokens (DEC-03, DEC-40) | LIM-06, LIM-12 |
 | T5 SQL injection (and mass assignment) | DEC-19, DEC-22, ORM only | - |
 | T6 administrator repudiation | DEC-15, DEC-16, DEC-20, DEC-21, DEC-27 | LIM-02, LIM-14 |
 | T7 user enumeration (and error / version leaks) | DEC-13, DEC-14, DEC-18, DEC-29, DEC-33, DEC-35 | LIM-15, LIM-17 |
 | T8 stolen credential database | DEC-04, DEC-05, DEC-16 | LIM-05 |
-| T9 login and OTP flooding (registration + reset limits here) | DEC-20, DEC-32 (registration + reset limits) | LIM-04, login part: Part A |
-| T10 broken access control | DEC-06, DEC-23 to DEC-26, DEC-28 | LIM-01, LIM-16 (admin MFA: Part A) |
+| T9 login and OTP flooding | Rate limits for login, MFA, registration, and password reset (DEC-20, DEC-32, DEC-40) | LIM-04 |
+| T10 broken access control | DEC-06, DEC-23 to DEC-26, DEC-28, DEC-40 (admin MFA) | LIM-01, LIM-16 |
 
 ## Mocks and limitations
 
 | ID | Report promises | Prototype does | Production would do |
 |---|---|---|---|
-| LIM-01 (G1/G6) | MFA on every login, admins with MFA, MFA before a password reset | `mfa_enabled` defaults to False. `verify_user_mfa()` raises `NotImplementedError`, treated as failure (fail closed). | Part A adds TOTP. Admin sign-in without MFA must be refused. |
+| LIM-01 (G1/G6) | MFA on every login, including admins, and before password reset for enrolled users | All users must enroll in TOTP before receiving a signed-in session. Later sign-ins require a valid authenticator code. Password reset also requires an authenticator code for enrolled users. | Covered by the Part A sign-in and password-reset tests. |
 | LIM-02 (G2) | Audit log "kept off the application server" | Same SQLite file. Append-only triggers + hash chain (Phase 2) give tamper *evidence*, not separation. ASVS 16.4.3 not met. | Ship logs to a SIEM / WORM storage. |
 | LIM-03 (G3) | Least-privilege DB account, private network segment | SQLite has no DB users. The DB file is in gitignored `instance/`. | PostgreSQL with a restricted application role, on a private subnet. |
 | LIM-04 (G4) | API gateway throttling, WAF, CAPTCHA, alerts on spikes | In-app Flask-Limiter with **in-memory** storage (counters reset on restart; per process). Every 429 is logged at WARNING. No WAF or CAPTCHA. | Gateway/WAF rate limits, shared Redis storage, CAPTCHA after repeated failures, SIEM alerts. |
@@ -79,9 +79,9 @@ of it as is realistic and records every gap here instead of hiding it.
 | LIM-09 (G10) | Periodic role review | Admin user list shows each user's role (Phase 4). Review is a manual process. | Scheduled access reviews. |
 | LIM-10 | Production web server | Werkzeug development server (`run.py`), debugger always off, bound to 127.0.0.1. | Gunicorn/uWSGI behind a reverse proxy. |
 | LIM-11 (G14) | HSTS | Header is sent (1 year), but browsers ignore HSTS on IP addresses like 127.0.0.1. | HSTS on the real domain, plus preload. |
-| LIM-12 | Session revocation | Until Part A, the only session is the dev-login Flask cookie (client-side, signed). It is checked against `users.token_version` on every request, so `revoke_all_sessions()` and locking still sign the user out. A copied cookie stays valid until then. ASVS 7.4.1 is only partly met. | Part A's short-lived RS256 access tokens + server-side refresh tokens. |
+| LIM-12 | Session revocation | Part A uses five-minute RS256 access tokens and rotating refresh tokens. The Refresh session button renews access. Sign-out revokes refresh tokens even when the access cookie is absent. | Tests cover access-token expiry, refresh rotation and reuse, and refresh-token revocation during sign-out without an access cookie. Direct rejection of the old access token after logout still needs a focused test. |
 | LIM-13 | Breached-password check | Local top-10k list always (Phase 3). HIBP k-anonymity only when `HIBP_CHECK=1`; if HIBP is unreachable we log a warning and rely on the local list. | HIBP or an internal breached-password service always on. |
 | LIM-14 | Tamper-proof audit trail | Triggers + hash chain give tamper **evidence**. Anyone who can edit the SQLite file can drop the triggers and rewrite the whole chain; deleting the newest rows is also undetectable without an outside copy of the head hash (`flask verify-audit` prints it). The write lock is per process (dev server), the unique `prev_hash` index catches a race between processes. | Ship events to a separate WORM store/SIEM, sign or anchor the head hash externally, PostgreSQL with INSERT-only role. |
 | LIM-15 | E-mail ownership check on registration | The page says "you'll receive a confirmation", but the account is active at once. There is no verification link (it would be a second token flow) and no real e-mail. Timing of the new and existing paths is similar but not identical (insert + encryption vs none). | Send a verification link and keep the account inactive until it is used; equalise work with a background job. |
-| LIM-16 | Admin sign-in with MFA, admin session timeout | Admin pages are protected by the permission check only; until Part A there is no MFA, so an admin session is as strong as the dev-login cookie. | Part A must refuse admin sign-in without MFA (LIM-01). |
-| LIM-17 | Reset e-mail, timing, MFA users | The "e-mail" is a file in `instance/mail_outbox/`. Response time of known and unknown accounts is similar, not identical (the e-mail file write and token insert only happen for real accounts). Limiter counters are in memory. Users with `mfa_enabled` cannot reset until Part A implements `verify_user_mfa` (by design, fail closed). There is no sign-in page yet, so "done" cannot link to one. | Real e-mail provider with a queue (equal work), shared limiter storage, Part A TOTP and sign-in page. |
+| LIM-16 | Admin sign-in with MFA, admin session timeout | Part A requires admins to enroll in TOTP and complete the authenticator challenge on subsequent sign-ins. The admin authorization tests sign in through MFA. A separate admin session timeout still needs verification. | Verify the admin timeout against the project requirements. |
+| LIM-17 | Reset e-mail and response timing | Reset e-mail is written to `instance/mail_outbox/`. Known and unknown accounts get the same response, but only eligible accounts trigger an e-mail file write and token insert. Rate-limit counters are stored in memory. The reset flow calls `verify_user_mfa` for MFA-enabled accounts. | Use a real e-mail provider with a queue, equalize response work, and use shared rate-limit storage. |

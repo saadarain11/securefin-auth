@@ -15,6 +15,7 @@ import sys
 
 from app import create_app
 from app.config import ConfigError
+from app.security.access_tokens import get_access_signing_key
 from app.server import HardenedRequestHandler
 from app.tls import build_ssl_context
 
@@ -27,6 +28,18 @@ def main() -> int:
         app = create_app()
     except ConfigError as exc:
         print(f"Refusing to start: {exc}", file=sys.stderr)
+        return 1
+        
+    try:
+        with app.app_context():
+            get_access_signing_key()
+    except (OSError, ValueError, TypeError):
+        print(
+            "Refusing to start: missing, unreadable, or invalid access-token signing key "
+            "at instance/access-token-private.pem. "
+            "For a missing key, run python scripts/gen_keys.py.",
+            file=sys.stderr,
+        )
         return 1
 
     ssl_context, source = build_ssl_context()

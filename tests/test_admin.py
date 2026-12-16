@@ -7,12 +7,14 @@ import pytest
 from app.blueprints.admin.routes import _would_remove_last_admin
 from app.extensions import db
 from app.models import AuditLog, RefreshToken, User, utcnow
-from tests.conftest import BASE_URL, create_user, dev_login, get_csrf, post_form
+from tests.conftest import (
+    BASE_URL, admin_login, create_user, get_csrf, post_form,
+)
 
 
 @pytest.fixture
 def world(make_app):
-    app = make_app({"ENABLE_DEV_LOGIN": "1"})
+    app = make_app()
     ids = {
         "cust": create_user(app, "alice@example.com", "customer"),
         "cust2": create_user(app, "bob@example.com", "customer"),
@@ -25,7 +27,7 @@ def world(make_app):
 
 def _as(app, uid):
     client = app.test_client()
-    dev_login(client, uid)
+    admin_login(client, uid)
     return client
 
 
@@ -169,7 +171,11 @@ def test_lock_revokes_sessions_and_is_audited(world):
     _, locked, version = _user(app, ids["cust"])
     assert locked and version == version_before + 1
     with app.app_context():
-        assert db.session.execute(db.select(RefreshToken)).scalar_one().revoked_at is not None
+        tokens = db.session.scalars(
+            db.select(RefreshToken).where(RefreshToken.user_id == ids["cust"])
+        ).all()
+        assert tokens
+        assert all(token.revoked_at is not None for token in tokens)
     assert victim.get(f"/account/{ids['cust']}").status_code in (401, 403)
     (_, details), = _audit(app, "user.lock")
     assert details == {"field": "is_locked", "before": False, "after": True}

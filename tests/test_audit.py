@@ -219,7 +219,7 @@ def test_reset_token_in_a_logged_path_is_redacted(app):
 # --- wiring: deny-by-default 403s and dev login ---------------------------------------
 
 from app.security.authz import public, require_permission  # noqa: E402
-from tests.conftest import create_user, dev_login, post_form  # noqa: E402
+from tests.conftest import create_user, admin_login, post_form  # noqa: E402
 
 
 def _routes(app):
@@ -235,7 +235,7 @@ def _routes(app):
 
 @pytest.fixture
 def wired_app(make_app):
-    return make_app({"ENABLE_DEV_LOGIN": "1"}, setup=_routes)
+    return make_app(setup=_routes)
 
 
 def _events(app, action):
@@ -257,7 +257,7 @@ def test_401_and_403_denials_are_audited_with_actor(wired_app):
     anon.get("/_test/audit")
     customer_id = create_user(wired_app, "c@example.com", "customer")
     client = wired_app.test_client()
-    dev_login(client, customer_id)
+    admin_login(client, customer_id)
     client.get("/_test/audit?role=admin")
     rows = _events(wired_app, "access.denied")
     assert [r.actor_id for r in rows] == [None, customer_id]
@@ -288,29 +288,32 @@ def test_denial_still_happens_if_the_audit_write_fails(wired_app, monkeypatch):
     assert wired_app.test_client().get("/_test/forgotten").status_code == 403
 
 
-def test_dev_login_success_and_logout_are_audited(wired_app):
+def test_login_success_is_audited_and_logout_ends_session(wired_app):
     user_id = create_user(wired_app, "c@example.com")
     client = wired_app.test_client()
-    dev_login(client, user_id)
-    post_form(client, "/dev/logout", {}, form_page="/")
-    (login,) = _events(wired_app, "dev_login")
-    (logout,) = _events(wired_app, "dev_logout")
-    assert (login.outcome, login.actor_id, login.target_id) == ("success", user_id, str(user_id))
-    assert (logout.outcome, logout.actor_id) == ("success", user_id)
+    admin_login(client, user_id)
+
+    (login,) = _events(wired_app, "login.success")
+    assert (login.outcome, login.target_id) == ("success", str(user_id))
+    assert b"Signed in as" in client.get("/").data
+
+    response = post_form(client, "/login/logout", {}, form_page="/")
+    assert response.status_code == 303
+    assert b"Signed in as" not in client.get("/").data
 
 
-def test_dev_login_of_locked_user_is_audited_as_refused(wired_app):
-    locked_id = create_user(wired_app, "l@example.com", locked=True)
+def test_login_of_locked_user_is_audited_as_rejected(wired_app):
+    email = "l@example.com"
+    password = "correct horse battery staple"
+    user_id = create_user(wired_app, email, locked=True, password=password)
     client = wired_app.test_client()
-    from tests.conftest import get_csrf
-    token = get_csrf(client, "/dev/login-as")
-    response = client.post("/dev/login-as", data={"user_id": str(locked_id), "csrf_token": token},
-                           headers={"Referer": "https://localhost/dev/login-as"})
-    # locked users are not offered to anyone; the form still posts the id
-    assert response.status_code in (400, 403)
-    rows = _events(wired_app, "dev_login")
-    assert rows and all(r.outcome == "refused" for r in rows)
-    assert '"reason":"unknown_or_locked"' in rows[0].details
+
+    response = post_form(client, "/login", {"email": email, "password": password})
+
+    assert b"Invalid email or password." in response.data
+    (event,) = _events(wired_app, "login.failure")
+    assert event.outcome == "rejected"
+    assert event.target_id == str(user_id)
 
 
 def test_no_password_text_reaches_the_audit_table(wired_app):
