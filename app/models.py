@@ -144,6 +144,8 @@ class User(db.Model):
     role_id: Mapped[int] = mapped_column(ForeignKey("roles.id"), nullable=False)
     is_locked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    totp_secret_enc: Mapped[str | None] = mapped_column(Text)
+    totp_last_step: Mapped[int | None] = mapped_column(Integer)
     # Bumped by revoke_all_sessions(); Part A puts it in access tokens.
     token_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, default=utcnow)
