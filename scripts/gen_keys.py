@@ -18,8 +18,11 @@ import os
 import secrets
 import sys
 from pathlib import Path
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 
 ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
+SIGNING_KEY_PATH = ENV_PATH.parent / "instance" / "access-token-private.pem"
 
 
 def build_env_text() -> str:
@@ -35,14 +38,36 @@ def build_env_text() -> str:
         "HIBP_CHECK=0\n"
     )
 
+def create_signing_key(path: Path) -> None:
+    if path.exists():
+        return
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pem = key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return
+
+    with os.fdopen(fd, "wb") as key_file:
+        key_file.write(pem)
+
+    print("Access-token signing key created.")
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Create .env with random keys.")
     
     parser.parse_args(argv)
+    create_signing_key(SIGNING_KEY_PATH)
 
     if ENV_PATH.exists():
-        print(".env already exists - not overwriting it. No keys were changed.")
+        print(".env already exists and was preserved.")
         return 0
 
     text = build_env_text()
