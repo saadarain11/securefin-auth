@@ -11,7 +11,7 @@ This repository is a small Flask web app with server-rendered HTML pages, built 
 | Foundation + Part B (registration, audit log, RBAC, password reset, hardening) | Saad Muhammad | 0381969 |
 | Part A (login, TOTP MFA, RS256 tokens, login throttling) | Yee Hoe Yin | 0382264 |
 
-> **Status:** SecureFin supports password sign-in, TOTP MFA, mandatory admin MFA, login throttling, RS256 access tokens, and rotating refresh tokens. The temporary dev-login route has been removed.
+> **Status:** SecureFin supports password sign-in, mandatory TOTP MFA for all users, login throttling, RS256 access tokens, and rotating refresh tokens. The temporary dev-login route has been removed.
 
 ## Contents
 
@@ -107,7 +107,7 @@ python -m pip install -r requirements.txt
 python scripts/gen_keys.py
 ```
 
-This creates `.env` only if it does not exist yet, and never prints the keys.
+Run this after installing the dependencies and before starting the server. It creates any missing files among `.env` and `instance/access-token-private.pem`, preserves existing files, and never prints key values. `python run.py` refuses to start if the signing key is missing, unreadable, or invalid.
 
 
 **Step 5. Create the database**
@@ -154,7 +154,7 @@ in `.gitignore`. `.env.example` shows the shape with placeholder values only.
 | `HIBP_CHECK` | `0` or `1` | `1` also checks new passwords against Have I Been Pwned (k-anonymity). If the service is unreachable a warning is logged and the local list is used. |
 
 Fixed settings that are **not** configurable on purpose (see `app/config.py`): HTTPS on
-`127.0.0.1:5000` only, `debug=False`, 16 KB request-body limit, 30-minute session lifetime,
+`127.0.0.1:5000` only, `debug=False`, 16 KB request-body limit, 5-minute access tokens and 7-day refresh tokens,
 allowed Host headers `127.0.0.1` and `localhost`.
 
 ## 5. Key generation and storage
@@ -208,7 +208,7 @@ Pages to try (all start at `https://127.0.0.1:5000`):
 | `/` | Home page |
 | `/register` | Registration |
 | `/reset/request` | Forgot password. The "e-mail" is a text file in `instance/mail_outbox/` |
-| `/login` | Sign in with email and password. Enrolled users complete TOTP, and admins must enroll on first sign-in. |
+| `/login` | Sign in with email and password.  All users enroll in TOTP on first sign-in and enter an authenticator code on later sign-ins. |
 | `/account/<id>` | Profile (ownership rules apply) |
 | `/admin/users`, `/admin/audit` | Admin pages (admin role only) |
 
@@ -231,7 +231,7 @@ All commands are run with the virtual environment active.
 | `flask --app app verify-audit` | Walks the audit-log hash chain. Prints `OK: N audit rows verified. Head hash: ...` or the first broken row (exit code 1). |
 | `flask --app app init-db` | Creates tables and seeds roles and permissions (safe to re-run). |
 
-After running `flask --app app seed-demo`, open `https://127.0.0.1:5000/login` and sign in with a demo account from `instance/demo_credentials.txt`. If you choose the admin account, follow the authenticator setup on first sign-in.
+After running `flask --app app seed-demo`, open `https://127.0.0.1:5000/login` and sign in with a demo account from `instance/demo_credentials.txt`. Follow the authenticator setup on first sign-in. If your access expires, use **Refresh session** in the header to return to the portal.
 
 **Manual checks in the browser**
 
@@ -246,7 +246,7 @@ After running `flask --app app seed-demo`, open `https://127.0.0.1:5000/login` a
 ## 9. Tests and security checks
 
 ```powershell
-pytest -q                                   # 350 tests, about one minute
+pytest -q                                   
 bandit -r app -ll                           # SAST: no medium or high issues expected
 pip-audit -r requirements.txt               # known-vulnerability scan of pinned packages
 ```
@@ -296,7 +296,7 @@ This is a prototype. Every gap between the report and the code is listed, with w
 production would do, in the "Mocks and limitations" table of
 [docs/DECISIONS.md](docs/DECISIONS.md). The main ones:
 
-- **MFA coverage:** Admins must use TOTP. Customer accounts without MFA can still sign in with a password alone (LIM-01).
+
 - **Mock e-mail:** messages are text files in `instance/mail_outbox/`. No real provider.
 - **Keys in `.env`**, not in a secrets manager (LIM-05).
 - **SQLite and the Werkzeug development server** (LIM-03, LIM-10); rate-limit counters are in
