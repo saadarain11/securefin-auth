@@ -58,3 +58,6 @@ Every real finding from tests, Bandit, pip-audit, ZAP or manual checks goes here
 | 2026-12-16 | Part A (PR #11 review fixes) | `pytest -q` | 352 passed in 70.45 seconds |
 | 2026-12-16 | Part A (PR #11 review fixes) | `bandit -r app -ll` | No medium or high severity issues found (2,546 lines scanned) |
 | 2026-12-16 | Part A (PR #11 review fixes) | `pip-audit -r requirements.txt` | No known vulnerabilities found |
+| 2026-12-16 | Part A (after rebase onto main) | `pytest -q` | 353 passed in 68.95 seconds |
+| 2026-12-16 | Part A (after rebase onto main) | `bandit -r app -ll` | No medium or high severity issues found (2,546 lines scanned) |
+| 2026-12-16 | Part A (after rebase onto main) | `pip-audit -r requirements.txt` | No known vulnerabilities found |
