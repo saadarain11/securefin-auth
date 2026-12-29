@@ -7,11 +7,6 @@ pages. We built it to match the threat model (T1-T10) and the design in our grou
 
 Q3 contributors:
 
-| Part | Member | Student ID |
-|---|---|---|
-| Foundation + Part B (registration, audit log, RBAC, password reset, hardening) | Saad Muhammad | 0381969 |
-| Part A (login, TOTP MFA, RS256 tokens, login throttling) | Yee Hoe Yin | 0382264 |
-
 > Status: the app has password sign-in, TOTP MFA for all users, login throttling, RS256 access tokens and rotating refresh tokens. The temporary dev-login route has been removed.
 
 ## Contents
